@@ -40,6 +40,12 @@
 #define BATT_PAIR_ID_MASK ((1 << BATT_PAIR_ID_BITS) - 1)
 
 #define HEARTBEAT_DELAY_MS 60000
+/* xpeng bypass charging: below the floor the battery charges back to floor + hysteresis */
+#define BYPASS_FLOOR_DEFAULT 20
+#define BYPASS_FLOOR_MIN 5
+#define BYPASS_FLOOR_MAX 95
+#define BYPASS_HYST_SOC 5
+#define BYPASS_VOTER "XPENG_BYPASS"
 #define HEARTBEAT_FACTORY_MS 5000
 #define HEARTBEAT_DISCHARGE_MS 100000
 #define HEARTBEAT_WAKEUP_INTRVAL_NS 70000000000
@@ -271,6 +277,12 @@ struct mmi_charger_chip {
 
 	int			heartbeat_dischg_ms;
 	uint32_t		ibat_calc_alignment_time;
+
+	/* xpeng bypass charging (sysfs bypass_charging / bypass_charging_floor) */
+	bool			bypass_charging;
+	int			bypass_floor;
+	bool			bypass_refill;
+	bool			bypass_voted;
 };
 
 static int mmi_vote(struct mmi_vote *vote, const char *voter,
@@ -988,6 +1000,71 @@ static DEVICE_ATTR(force_charging_disable, 0644,
 		force_charging_disable_show,
 		force_charging_disable_store);
 
+/*
+ * xpeng bypass charging: with a charger connected, the battery is not charged and the system runs from the charger
+ * (its own voter on disable_charging_vote, independent of force_charging_disable = LineageOS charging control).
+ * Below bypass_charging_floor % the battery charges again up to floor + BYPASS_HYST_SOC %, so bypass never leaves
+ * it empty when the charger supplies less than the phone uses. Applied by mmi_update_bypass on every heartbeat.
+ */
+static ssize_t bypass_charging_show(struct device *dev,
+			struct device_attribute *attr, char *buf)
+{
+	if (!this_chip)
+		return -ENODEV;
+	return scnprintf(buf, CHG_SHOW_MAX_SIZE, "%d\n", this_chip->bypass_charging);
+}
+
+static ssize_t bypass_charging_store(struct device *dev,
+			struct device_attribute *attr, const char *buf, size_t count)
+{
+	unsigned long mode;
+
+	if (!this_chip)
+		return -ENODEV;
+	if (kstrtoul(buf, 0, &mode) || mode > 1)
+		return -EINVAL;
+
+	this_chip->bypass_charging = mode;
+	cancel_delayed_work(&this_chip->heartbeat_work);
+	schedule_delayed_work(&this_chip->heartbeat_work, msecs_to_jiffies(0));
+	mmi_info(this_chip, "bypass charging %s\n", mode ? "on" : "off");
+
+	return count;
+}
+
+static DEVICE_ATTR(bypass_charging, 0644,
+		bypass_charging_show,
+		bypass_charging_store);
+
+static ssize_t bypass_charging_floor_show(struct device *dev,
+			struct device_attribute *attr, char *buf)
+{
+	if (!this_chip)
+		return -ENODEV;
+	return scnprintf(buf, CHG_SHOW_MAX_SIZE, "%d\n", this_chip->bypass_floor);
+}
+
+static ssize_t bypass_charging_floor_store(struct device *dev,
+			struct device_attribute *attr, const char *buf, size_t count)
+{
+	unsigned long floor;
+
+	if (!this_chip)
+		return -ENODEV;
+	if (kstrtoul(buf, 0, &floor) || floor < BYPASS_FLOOR_MIN || floor > BYPASS_FLOOR_MAX)
+		return -EINVAL;
+
+	this_chip->bypass_floor = floor;
+	cancel_delayed_work(&this_chip->heartbeat_work);
+	schedule_delayed_work(&this_chip->heartbeat_work, msecs_to_jiffies(0));
+
+	return count;
+}
+
+static DEVICE_ATTR(bypass_charging_floor, 0644,
+		bypass_charging_floor_show,
+		bypass_charging_floor_store);
+
 static struct attribute * mmi_g[] = {
 	&dev_attr_charge_rate.attr,
 	&dev_attr_age.attr,
@@ -1056,6 +1133,16 @@ static void mmi_battery_supply_init(struct mmi_charger_chip *chip)
 				&dev_attr_force_charging_disable);
 	if (rc)
 		mmi_err(chip, "couldn't create force_charging_disable\n");
+
+	rc = device_create_file(chip->batt_psy->dev.parent,
+				&dev_attr_bypass_charging);
+	if (rc)
+		mmi_err(chip, "couldn't create bypass_charging\n");
+
+	rc = device_create_file(chip->batt_psy->dev.parent,
+				&dev_attr_bypass_charging_floor);
+	if (rc)
+		mmi_err(chip, "couldn't create bypass_charging_floor\n");
 
 	mmi_info(chip, "battery supply is initialized\n");
 }
@@ -1599,6 +1686,30 @@ static void mmi_get_charger_info(struct mmi_charger_chip *chip,
 
 }
 
+/* xpeng bypass charging: the XPENG_BYPASS vote, see bypass_charging_store */
+static void mmi_update_bypass(struct mmi_charger_chip *chip,
+				struct mmi_battery_info *batt_info,
+				struct mmi_charger_info *chg_info)
+{
+	bool vote;
+
+	if (!chip->bypass_charging || !chg_info->chrg_present)
+		chip->bypass_refill = false;
+	else if (batt_info->batt_soc < chip->bypass_floor)
+		chip->bypass_refill = true;
+	else if (batt_info->batt_soc >= chip->bypass_floor + BYPASS_HYST_SOC)
+		chip->bypass_refill = false;
+
+	vote = chip->bypass_charging && !chip->bypass_refill;
+	if (vote != chip->bypass_voted) {
+		mmi_vote(&chip->disable_charging_vote, BYPASS_VOTER, vote, 0);
+		chip->bypass_voted = vote;
+		mmi_info(chip, "bypass charging: %s (soc %d, floor %d)\n",
+			 vote ? "charger powers the system" : chip->bypass_charging ?
+			 "below the floor, charging" : "off", batt_info->batt_soc, chip->bypass_floor);
+	}
+}
+
 static void mmi_update_charger_status(struct mmi_charger_chip *chip,
 				struct mmi_charger *charger)
 {
@@ -1619,6 +1730,8 @@ static void mmi_update_charger_status(struct mmi_charger_chip *chip,
 				profile->shutdown_empty_vbat_mv);
 		chip->empty_vbat_shutdown_triggered = true;
 	}
+
+	mmi_update_bypass(chip, batt_info, chg_info);
 
 	if (chip->enable_charging_limit && chip->factory_version) {
 		charging_limit_modes = status->charging_limit_modes;
@@ -3118,6 +3231,7 @@ static int mmi_charger_probe(struct platform_device *pdev)
 	mutex_init(&chip->battery_lock);
 	INIT_LIST_HEAD(&chip->charger_list);
 	INIT_LIST_HEAD(&chip->battery_list);
+	chip->bypass_floor = BYPASS_FLOOR_DEFAULT;
 	INIT_DELAYED_WORK(&chip->heartbeat_work, mmi_charger_heartbeat_work);
 	PM_WAKEUP_REGISTER(chip->dev, chip->mmi_hb_wake_source, "mmi_hb_wake");
 	alarm_init(&chip->heartbeat_alarm, ALARM_BOOTTIME,
@@ -3232,6 +3346,10 @@ static int mmi_charger_remove(struct platform_device *pdev)
 					&dev_attr_force_charging_enable);
 		device_remove_file(chip->batt_psy->dev.parent,
 					&dev_attr_force_charging_disable);
+		device_remove_file(chip->batt_psy->dev.parent,
+					&dev_attr_bypass_charging);
+		device_remove_file(chip->batt_psy->dev.parent,
+					&dev_attr_bypass_charging_floor);
 		sysfs_remove_group(&chip->batt_psy->dev.kobj,
 					&power_supply_mmi_attr_group);
 		power_supply_put(chip->batt_psy);
