@@ -25,7 +25,7 @@
 #include <linux/string.h>
 #include <linux/mutex.h>
 #include <linux/delay.h>
-#include <linux/soc/qcom/pmic_glink.h>
+#include <linux/soc/qcom/qti_pmic_glink.h>
 #include <linux/power/bm_adsp_ulog.h>
 #include <linux/gpio.h>
 #include <linux/of_gpio.h>
