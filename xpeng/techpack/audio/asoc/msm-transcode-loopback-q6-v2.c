@@ -1720,6 +1720,7 @@ static int msm_transcode_loopback_new__construct(struct snd_soc_component *compo
 }
 
 static struct snd_soc_component_driver msm_soc_component = {
+	.legacy_dai_naming = 1,
 	.name		= DRV_NAME,
 	.probe		= msm_transcode_loopback_probe,
 	.compress_ops = &msm_transcode_loopback_ops__compress,

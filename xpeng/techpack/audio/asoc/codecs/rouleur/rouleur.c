@@ -102,7 +102,7 @@ static struct regmap_irq_chip rouleur_regmap_irq_chip = {
 	.mask_base = ROULEUR_DIG_SWR_INTR_MASK_0,
 	.ack_base = ROULEUR_DIG_SWR_INTR_CLEAR_0,
 	.use_ack = 1,
-	.type_base = ROULEUR_DIG_SWR_INTR_LEVEL_0,
+	/* 6.6: regmap_irq_chip.type_base removed (unused: num_type_reg = 0) .type_base = ROULEUR_DIG_SWR_INTR_LEVEL_0, */
 	.runtime_pm = false,
 	.handle_post_irq = rouleur_handle_post_irq,
 	.irq_drv_data = NULL,
@@ -2309,6 +2309,7 @@ static int rouleur_soc_codec_resume(struct snd_soc_component *component)
 }
 
 static const struct snd_soc_component_driver soc_codec_dev_rouleur = {
+	.legacy_dai_naming = 1,
 	.name = ROULEUR_DRV_NAME,
 	.probe = rouleur_soc_codec_probe,
 	.remove = rouleur_soc_codec_remove,

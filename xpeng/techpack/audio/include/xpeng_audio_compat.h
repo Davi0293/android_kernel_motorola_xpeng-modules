@@ -67,4 +67,97 @@ static inline struct snd_soc_pcm_runtime *xpeng_get_pcm_runtime(
 #define PCM_RUNTIME_CHECK(sub) snd_BUG_ON(!(sub) || !(sub)->runtime)
 #endif
 
+/*
+ * xpeng 6.6: ACK 5.10 multi-value mixer control (4233dfd7c097), absent in 6.6.
+ * Kept module-local on purpose (not in vmlinux, research §3). The info handler
+ * is static inline: every user file gets its own copy, no export needed.
+ */
+#include <linux/string.h>
+struct soc_multi_mixer_control {
+	int min, max, platform_max, count;
+	unsigned int reg, rreg, shift, rshift, invert;
+};
+
+static inline int snd_soc_info_multi_ext(struct snd_kcontrol *kcontrol,
+	struct snd_ctl_elem_info *uinfo)
+{
+	struct soc_multi_mixer_control *mc =
+		(struct soc_multi_mixer_control *)kcontrol->private_value;
+	int platform_max;
+
+	if (!mc->platform_max)
+		mc->platform_max = mc->max;
+	platform_max = mc->platform_max;
+
+	if (platform_max == 1 && !strnstr(kcontrol->id.name, " Volume", 30))
+		uinfo->type = SNDRV_CTL_ELEM_TYPE_BOOLEAN;
+	else
+		uinfo->type = SNDRV_CTL_ELEM_TYPE_INTEGER;
+
+	uinfo->count = mc->count;
+	uinfo->value.integer.min = 0;
+	uinfo->value.integer.max = platform_max;
+	return 0;
+}
+
+#define SOC_SINGLE_MULTI_EXT(xname, xreg, xshift, xmax, xinvert, xcount,\
+	xhandler_get, xhandler_put) \
+{	.iface = SNDRV_CTL_ELEM_IFACE_MIXER, .name = xname, \
+	.info = snd_soc_info_multi_ext, \
+	.get = xhandler_get, .put = xhandler_put, \
+	.private_value = (unsigned long)&(struct soc_multi_mixer_control) \
+		{.reg = xreg, .shift = xshift, .rshift = xshift, .max = xmax, \
+		.count = xcount, .platform_max = xmax, .invert = xinvert} }
+
+/* 6.6: soc_pcm_runtime lost num_codecs/num_cpus (dai_link carries them) */
+#define xpeng_rtd_num_codecs(rtd)	((rtd)->dai_link->num_codecs)
+#define xpeng_rtd_num_cpus(rtd)		((rtd)->dai_link->num_cpus)
+
+/* 6.6 firmware loader renamed FW_ACTION_HOTPLUG */
+#include <linux/firmware.h>
+#ifndef FW_ACTION_HOTPLUG
+#define FW_ACTION_HOTPLUG FW_ACTION_UEVENT
+#endif
+
+/*
+ * 6.6: .copy_user(void __user *) became .copy(struct iov_iter *). The PCM core
+ * builds a fresh single-segment iter per transfer (pcm_lib.c do_transfer:
+ * import_ubuf or kvec), so the 5.4 user-pointer handler can be reused.
+ */
+#include <linux/uio.h>
+#define XPENG_COMPONENT_COPY_ITER(newfn, oldfn) \
+static int newfn(struct snd_soc_component *c, struct snd_pcm_substream *s, \
+		 int ch, unsigned long pos, struct iov_iter *it, \
+		 unsigned long bytes) \
+{ \
+	if (!user_backed_iter(it)) \
+		return -EFAULT; \
+	return oldfn(c, s, ch, pos, (void __user *)iter_iov_addr(it), bytes); \
+}
+
+/*
+ * 6.6: msm hyp_assign_phys() is gone; upstream qcom_scm_assign_mem() takes a
+ * source-VM bitmask and a {vmid, perm} array (AK6 msm_audio_ion.c pattern).
+ */
+#include <linux/firmware/qcom/qcom_scm.h>
+#include <linux/bits.h>
+static inline int hyp_assign_phys(phys_addr_t addr, u64 size, int *src_vm,
+				  int src_n, int *dst_vm, int *dst_perm,
+				  int dst_n)
+{
+	struct qcom_scm_vmperm vp[4];
+	u64 src = 0;
+	int i;
+
+	if (dst_n < 1 || dst_n > ARRAY_SIZE(vp))
+		return -EINVAL;
+	for (i = 0; i < src_n; i++)
+		src |= BIT_ULL(src_vm[i]);
+	for (i = 0; i < dst_n; i++) {
+		vp[i].vmid = dst_vm[i];
+		vp[i].perm = dst_perm[i];
+	}
+	return qcom_scm_assign_mem(addr, size, &src, vp, dst_n);
+}
+
 #endif

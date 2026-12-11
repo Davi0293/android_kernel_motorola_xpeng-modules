@@ -43980,6 +43980,7 @@ static void msm_routing_pcm_free__destruct(struct snd_soc_component *component,
 }
 
 static struct snd_soc_component_driver msm_soc_routing_component = {
+	.legacy_dai_naming = 1,
 	.name		= DRV_NAME,
 	.hw_params = msm_routing_pcm_ops__hw_params,
 	.close = msm_routing_pcm_ops__close,

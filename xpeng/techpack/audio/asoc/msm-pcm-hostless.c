@@ -37,6 +37,7 @@ static int msm_pcm_hostless_ops__prepare(struct snd_soc_component *component,
 
 
 static struct snd_soc_component_driver msm_soc_hostless_component = {
+	.legacy_dai_naming = 1,
 	.name		= DRV_NAME,
 	.prepare = msm_pcm_hostless_ops__prepare,
 };

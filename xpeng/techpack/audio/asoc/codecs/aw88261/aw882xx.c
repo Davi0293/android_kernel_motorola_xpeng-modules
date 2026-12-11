@@ -215,7 +215,7 @@ static int aw882xx_i2c_writes(struct aw882xx *aw882xx,
 	return ret;
 }
 
-static int aw882xx_i2c_reads(struct aw882xx *aw882xx,
+static int aw882xx_i2c_reads_one(struct aw882xx *aw882xx,
 	unsigned char reg_addr, unsigned char *data_buf, unsigned int data_len)
 {
 	int ret;
@@ -244,6 +244,31 @@ static int aw882xx_i2c_reads(struct aw882xx *aw882xx,
 	}
 
 	return 0;
+}
+
+/*
+ * xpeng 6.6: i2c-msm-geni moves reads > 32 bytes through SE DMA; on lahaina (non-coherent QUP,
+ * fastmap without swiotlb bounce) a DMA_FROM_DEVICE map of a buffer that is not 128-byte
+ * aligned (kmalloc_size_roundup(len) % 128, len < 256) fails. Registers are 16 bit with
+ * auto-increment, so long reads are split into 32-byte (16-register) transactions.
+ */
+#define AW882XX_I2C_READ_CHUNK 32
+static int aw882xx_i2c_reads(struct aw882xx *aw882xx,
+	unsigned char reg_addr, unsigned char *data_buf, unsigned int data_len)
+{
+	unsigned int n;
+	int ret;
+
+	while (data_len > AW882XX_I2C_READ_CHUNK) {
+		n = AW882XX_I2C_READ_CHUNK;
+		ret = aw882xx_i2c_reads_one(aw882xx, reg_addr, data_buf, n);
+		if (ret < 0)
+			return ret;
+		reg_addr += n / 2;
+		data_buf += n;
+		data_len -= n;
+	}
+	return aw882xx_i2c_reads_one(aw882xx, reg_addr, data_buf, data_len);
 }
 
 int aw882xx_i2c_write(struct aw882xx *aw882xx,
@@ -2460,6 +2485,8 @@ static struct snd_soc_dai_driver aw882xx_dai[] = {
 static struct snd_soc_component_driver soc_codec_dev_aw882xx = {
 	.probe = aw882xx_codec_probe,
 	.remove = aw882xx_codec_remove,
+	/* xpeng 6.6: 5.10 single-DAI naming (as techpack 0002 for every other component) */
+	.legacy_dai_naming = 1,
 };
 #else
 static struct snd_soc_codec_driver soc_codec_dev_aw882xx = {
@@ -3202,8 +3229,7 @@ static struct attribute_group aw882xx_attribute_group = {
 	.attrs = aw882xx_attributes,
 };
 
-static int aw882xx_i2c_probe(struct i2c_client *i2c,
-				const struct i2c_device_id *id)
+static int aw882xx_i2c_probe(struct i2c_client *i2c)
 {
 	struct aw882xx *aw882xx;
 	struct device_node *np = i2c->dev.of_node;
@@ -3296,7 +3322,7 @@ err_sysfs:
 	return ret;
 }
 
-static int aw882xx_i2c_remove(struct i2c_client *i2c)
+static void aw882xx_i2c_remove(struct i2c_client *i2c)
 {
 	struct aw882xx *aw882xx = i2c_get_clientdata(i2c);
 
@@ -3308,11 +3334,7 @@ static int aw882xx_i2c_remove(struct i2c_client *i2c)
 			gpio_to_irq(aw882xx->irq_gpio),
 			aw882xx);
 
-	/*free gpio*/
-	if (gpio_is_valid(aw882xx->irq_gpio))
-		devm_gpio_free(&i2c->dev, aw882xx->irq_gpio);
-	if (gpio_is_valid(aw882xx->reset_gpio))
-		devm_gpio_free(&i2c->dev, aw882xx->reset_gpio);
+	/* gpios: devm_gpio_request_one, released by devres after remove (6.6 has no devm_gpio_free) */
 
 	/*rm attr node*/
 	sysfs_remove_group(&i2c->dev.kobj, &aw882xx_attribute_group);
@@ -3337,9 +3359,6 @@ static int aw882xx_i2c_remove(struct i2c_client *i2c)
 		}
 	}
 	mutex_unlock(&g_aw882xx_lock);
-
-	return 0;
-
 }
 
 static void aw882xx_i2c_shutdown(struct i2c_client *i2c)

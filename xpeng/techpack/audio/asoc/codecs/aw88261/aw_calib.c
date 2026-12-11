@@ -75,7 +75,6 @@ static int aw_cali_write_cali_re_to_file(int32_t cali_re, int channel)
 	struct file *fp = NULL;
 	char buf[50] = {0};
 	loff_t pos = 0;
-	mm_segment_t fs;
 
 	fp = filp_open(AWINIC_CALI_FILE, O_RDWR | O_CREAT, 0644);
 	if (IS_ERR(fp)) {
@@ -88,12 +87,8 @@ static int aw_cali_write_cali_re_to_file(int32_t cali_re, int channel)
 
 	snprintf(buf, sizeof(buf), "%10d", cali_re);
 
-	fs = get_fs();
-	set_fs(KERNEL_DS);
-
 	aw_fs_write(fp, buf, strlen(buf), &pos);
 
-	set_fs(fs);
 
 	pr_info("%s: channel:%d buf:%s cali_re:%d\n",
 		__func__, channel, buf, cali_re);
@@ -110,7 +105,6 @@ static int aw_cali_get_read_cali_re(int32_t *cali_re, int channel)
 	char *buf = NULL;
 	int32_t int_cali_re = 0;
 	loff_t pos = 0;
-	mm_segment_t fs;
 
 	fp = filp_open(AWINIC_CALI_FILE, O_RDONLY, 0);
 	if (IS_ERR(fp)) {
@@ -133,12 +127,8 @@ static int aw_cali_get_read_cali_re(int32_t *cali_re, int channel)
 		return -EINVAL;
 	}
 
-	fs = get_fs();
-	set_fs(KERNEL_DS);
-
 	aw_fs_read(fp, buf, f_size, &pos);
 
-	set_fs(fs);
 
 	if (sscanf(buf, "%d", &int_cali_re) == 1)
 		*cali_re = int_cali_re;
@@ -1165,7 +1155,7 @@ static void aw_cali_attr_deinit(struct aw_device *aw_dev)
 /*****************************attr   end***************************************************/
 
 /*****************************class node******************************************************/
-static ssize_t aw_cali_class_time_show(struct  class *class, struct class_attribute *attr, char *buf)
+static ssize_t aw_cali_class_time_show(const struct class *class, const struct class_attribute *attr, char *buf)
 {
 	ssize_t len = 0;
 
@@ -1175,8 +1165,8 @@ static ssize_t aw_cali_class_time_show(struct  class *class, struct class_attrib
 	return len;
 }
 
-static ssize_t aw_cali_class_time_store(struct class *class,
-					struct class_attribute *attr, const char *buf, size_t len)
+static ssize_t aw_cali_class_time_store(const struct class *class,
+					const struct class_attribute *attr, const char *buf, size_t len)
 {
 	int ret;
 	uint32_t time;
@@ -1200,7 +1190,7 @@ static ssize_t aw_cali_class_time_store(struct class *class,
 	return len;
 }
 
-static ssize_t aw_cali_class_cali_re_show(struct  class *class, struct class_attribute *attr, char *buf)
+static ssize_t aw_cali_class_cali_re_show(const struct class *class, const struct class_attribute *attr, char *buf)
 {
 	struct list_head *dev_list;
 	struct aw_device *local_dev;
@@ -1235,8 +1225,8 @@ static ssize_t aw_cali_class_cali_re_show(struct  class *class, struct class_att
 	return len;
 }
 
-static ssize_t aw_cali_class_cali_re_store(struct class *class,
-					struct class_attribute *attr, const char *buf, size_t len)
+static ssize_t aw_cali_class_cali_re_store(const struct class *class,
+					const struct class_attribute *attr, const char *buf, size_t len)
 {
 	struct list_head *dev_list;
 	struct aw_device *local_dev;
@@ -1259,7 +1249,7 @@ static ssize_t aw_cali_class_cali_re_store(struct class *class,
 	return len;
 }
 
-static ssize_t aw_cali_class_cali_f0_show(struct  class *class, struct class_attribute *attr, char *buf)
+static ssize_t aw_cali_class_cali_f0_show(const struct class *class, const struct class_attribute *attr, char *buf)
 {
 	struct list_head *dev_list;
 	struct aw_device *local_dev;
@@ -1294,8 +1284,8 @@ static ssize_t aw_cali_class_cali_f0_show(struct  class *class, struct class_att
 	return len;
 }
 
-static ssize_t aw_cali_class_cali_f0_store(struct class *class,
-				struct class_attribute *attr, const char *buf, size_t len)
+static ssize_t aw_cali_class_cali_f0_store(const struct class *class,
+				const struct class_attribute *attr, const char *buf, size_t len)
 {
 	struct list_head *dev_list;
 	struct aw_device *local_dev;
@@ -1314,7 +1304,7 @@ static ssize_t aw_cali_class_cali_f0_store(struct class *class,
 	return len;
 }
 
-static ssize_t aw_cali_class_f0_show(struct  class *class, struct class_attribute *attr, char *buf)
+static ssize_t aw_cali_class_f0_show(const struct class *class, const struct class_attribute *attr, char *buf)
 {
 	struct list_head *dev_list;
 	struct aw_device *local_dev;
@@ -1342,7 +1332,7 @@ static ssize_t aw_cali_class_f0_show(struct  class *class, struct class_attribut
 	return len;
 }
 
-static ssize_t aw_cali_class_re_show(struct  class *class, struct class_attribute *attr, char *buf)
+static ssize_t aw_cali_class_re_show(const struct class *class, const struct class_attribute *attr, char *buf)
 {
 	struct list_head *dev_list;
 	struct aw_device *local_dev;
@@ -1393,7 +1383,6 @@ static struct class_attribute class_attr_f0_show = \
 
 static struct class aw_cali_class = {
 	.name = "smartpa",
-	.owner = THIS_MODULE,
 };
 
 static void aw_cali_class_attr_init(struct aw_device *aw_dev)

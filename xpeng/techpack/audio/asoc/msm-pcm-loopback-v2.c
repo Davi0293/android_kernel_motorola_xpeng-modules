@@ -2338,6 +2338,7 @@ static int msm_asoc_pcm_new__construct(struct snd_soc_component *component,
 }
 
 static struct snd_soc_component_driver msm_soc_component = {
+	.legacy_dai_naming = 1,
 	.name		= DRV_NAME,
 	.open = msm_pcm_ops__open,
 	.close = msm_pcm_ops__close,

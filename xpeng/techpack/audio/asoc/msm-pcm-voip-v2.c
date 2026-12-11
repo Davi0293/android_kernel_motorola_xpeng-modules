@@ -1617,7 +1617,6 @@ static int voip_get_media_type(uint32_t mode, uint32_t rate_type,
 
 static const struct snd_pcm_ops msm_pcm_ops = {
 	.open           = msm_pcm_open,
-	.copy_user	= msm_pcm_copy,
 	.hw_params	= msm_pcm_hw_params,
 	.close          = msm_pcm_close,
 	.prepare        = msm_pcm_prepare,
@@ -1693,10 +1692,13 @@ static int msm_asoc_pcm_new__construct(struct snd_soc_component *component,
 	return msm_asoc_pcm_new(rtd);
 }
 
+XPENG_COMPONENT_COPY_ITER(msm_pcm_ops__copy_user_iter, msm_pcm_ops__copy_user)
+
 static struct snd_soc_component_driver msm_soc_component = {
+	.legacy_dai_naming = 1,
 	.name		= DRV_NAME,
 	.open = msm_pcm_ops__open,
-	.copy_user = msm_pcm_ops__copy_user,
+	.copy = msm_pcm_ops__copy_user_iter,
 	.hw_params = msm_pcm_ops__hw_params,
 	.close = msm_pcm_ops__close,
 	.prepare = msm_pcm_ops__prepare,

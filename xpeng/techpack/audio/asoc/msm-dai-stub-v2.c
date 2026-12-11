@@ -80,6 +80,8 @@ static int msm_dai_stub_dai_remove(struct snd_soc_dai *dai)
 	return 0;
 }
 
+static struct snd_soc_dai_ops msm_dai_stub_ops_xp1;
+
 static struct snd_soc_dai_driver msm_dai_stub_dai_rx = {
 	.playback = {
 		.stream_name = "Stub Playback",
@@ -92,10 +94,16 @@ static struct snd_soc_dai_driver msm_dai_stub_dai_rx = {
 		.rate_min = 8000,
 		.rate_max = 48000,
 	},
-	.ops = &msm_dai_stub_ops,
+	.ops = &msm_dai_stub_ops_xp1,
+};
+
+static struct snd_soc_dai_ops msm_dai_stub_ops_xp1 = {
+	.set_channel_map = msm_dai_stub_set_channel_map,
 	.probe = &msm_dai_stub_dai_probe,
 	.remove = &msm_dai_stub_dai_remove,
 };
+
+
 
 static struct snd_soc_dai_driver msm_dai_stub_dai_tx[] = {
 	{
@@ -111,9 +119,7 @@ static struct snd_soc_dai_driver msm_dai_stub_dai_tx[] = {
 			.rate_min = 8000,
 			.rate_max = 48000,
 		},
-		.ops = &msm_dai_stub_ops,
-		.probe = &msm_dai_stub_dai_probe,
-		.remove = &msm_dai_stub_dai_remove,
+		.ops = &msm_dai_stub_ops_xp1,
 	},
 	{
 		.capture = {
@@ -128,11 +134,12 @@ static struct snd_soc_dai_driver msm_dai_stub_dai_tx[] = {
 			.rate_min = 8000,
 			.rate_max = 48000,
 		},
-		.ops = &msm_dai_stub_ops,
-		.probe = &msm_dai_stub_dai_probe,
-		.remove = &msm_dai_stub_dai_remove,
+		.ops = &msm_dai_stub_ops_xp1,
 	}
 };
+
+
+
 
 static struct snd_soc_dai_driver msm_dai_stub_dtmf_tx_dai = {
 	.capture = {
@@ -146,10 +153,11 @@ static struct snd_soc_dai_driver msm_dai_stub_dtmf_tx_dai = {
 		.rate_min = 8000,
 		.rate_max = 48000,
 	},
-	.ops = &msm_dai_stub_ops,
-	.probe = &msm_dai_stub_dai_probe,
-	.remove = &msm_dai_stub_dai_remove,
+	.ops = &msm_dai_stub_ops_xp1,
 };
+
+
+
 
 static struct snd_soc_dai_driver msm_dai_stub_host_capture_tx_dai[] = {
 	{
@@ -164,9 +172,7 @@ static struct snd_soc_dai_driver msm_dai_stub_host_capture_tx_dai[] = {
 			.rate_min = 8000,
 			.rate_max = 48000,
 		},
-		.ops = &msm_dai_stub_ops,
-		.probe = &msm_dai_stub_dai_probe,
-		.remove = &msm_dai_stub_dai_remove,
+		.ops = &msm_dai_stub_ops_xp1,
 	},
 	{
 		.capture = {
@@ -180,11 +186,12 @@ static struct snd_soc_dai_driver msm_dai_stub_host_capture_tx_dai[] = {
 			.rate_min = 8000,
 			.rate_max = 48000,
 		},
-		.ops = &msm_dai_stub_ops,
-		.probe = &msm_dai_stub_dai_probe,
-		.remove = &msm_dai_stub_dai_remove,
+		.ops = &msm_dai_stub_ops_xp1,
 	},
 };
+
+
+
 
 static struct snd_soc_dai_driver msm_dai_stub_host_playback_rx_dai[] = {
 	{
@@ -199,9 +206,7 @@ static struct snd_soc_dai_driver msm_dai_stub_host_playback_rx_dai[] = {
 			.rate_min = 8000,
 			.rate_max = 48000,
 		},
-		.ops = &msm_dai_stub_ops,
-		.probe = &msm_dai_stub_dai_probe,
-		.remove = &msm_dai_stub_dai_remove,
+		.ops = &msm_dai_stub_ops_xp1,
 	},
 	{
 		.playback = {
@@ -215,13 +220,14 @@ static struct snd_soc_dai_driver msm_dai_stub_host_playback_rx_dai[] = {
 			.rate_min = 8000,
 			.rate_max = 48000,
 		},
-		.ops = &msm_dai_stub_ops,
-		.probe = &msm_dai_stub_dai_probe,
-		.remove = &msm_dai_stub_dai_remove,
+		.ops = &msm_dai_stub_ops_xp1,
 	},
 };
 
+
+
 static const struct snd_soc_component_driver msm_dai_stub_component = {
+	.legacy_dai_naming = 1,
 	.name		= "msm-dai-stub-dev",
 };
 

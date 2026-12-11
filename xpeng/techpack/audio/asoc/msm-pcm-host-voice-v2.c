@@ -1449,7 +1449,6 @@ static const struct snd_pcm_ops msm_pcm_ops = {
 	.prepare        = msm_pcm_prepare,
 	.trigger        = msm_pcm_trigger,
 	.pointer        = msm_pcm_pointer,
-	.copy_user      = msm_pcm_copy,
 	.close          = msm_pcm_close,
 };
 
@@ -1522,14 +1521,17 @@ static int msm_asoc_pcm_new__construct(struct snd_soc_component *component,
 	return msm_asoc_pcm_new(rtd);
 }
 
+XPENG_COMPONENT_COPY_ITER(msm_pcm_ops__copy_user_iter, msm_pcm_ops__copy_user)
+
 static struct snd_soc_component_driver msm_soc_component = {
+	.legacy_dai_naming = 1,
 	.name		= DRV_NAME,
 	.open = msm_pcm_ops__open,
 	.hw_params = msm_pcm_ops__hw_params,
 	.prepare = msm_pcm_ops__prepare,
 	.trigger = msm_pcm_ops__trigger,
 	.pointer = msm_pcm_ops__pointer,
-	.copy_user = msm_pcm_ops__copy_user,
+	.copy = msm_pcm_ops__copy_user_iter,
 	.close = msm_pcm_ops__close,
 	.pcm_construct = msm_asoc_pcm_new__construct,
 	.probe		= msm_pcm_hpcm_probe,

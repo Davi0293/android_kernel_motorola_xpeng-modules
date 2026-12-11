@@ -1405,7 +1405,6 @@ static int msm_asoc_pcm_new(struct snd_soc_pcm_runtime *rtd)
 static const struct snd_pcm_ops msm_pcm_ops = {
 	.open           = msm_pcm_open,
 	.prepare        = msm_pcm_prepare,
-	.copy_user      = msm_pcm_copy,
 	.hw_params	= msm_pcm_hw_params,
 	.ioctl          = msm_pcm_ioctl,
 #if IS_ENABLED(CONFIG_COMPAT) && IS_ENABLED(CONFIG_AUDIO_QGKI)
@@ -1485,11 +1484,14 @@ static int msm_asoc_pcm_new__construct(struct snd_soc_component *component,
 	return msm_asoc_pcm_new(rtd);
 }
 
+XPENG_COMPONENT_COPY_ITER(msm_pcm_ops__copy_user_iter, msm_pcm_ops__copy_user)
+
 static struct snd_soc_component_driver msm_soc_component = {
+	.legacy_dai_naming = 1,
 	.name		= DRV_NAME,
 	.open = msm_pcm_ops__open,
 	.prepare = msm_pcm_ops__prepare,
-	.copy_user = msm_pcm_ops__copy_user,
+	.copy = msm_pcm_ops__copy_user_iter,
 	.hw_params = msm_pcm_ops__hw_params,
 	.ioctl = msm_pcm_ops__ioctl,
 	.compat_ioctl = msm_pcm_ops__compat_ioctl,
@@ -1586,3 +1588,4 @@ void msm_pcm_noirq_exit(void)
 
 MODULE_DESCRIPTION("PCM NOIRQ module platform driver");
 MODULE_LICENSE("GPL v2");
+MODULE_IMPORT_NS(DMA_BUF);	/* xpeng 6.6: dma_buf_fd/dma_buf_get are namespaced */

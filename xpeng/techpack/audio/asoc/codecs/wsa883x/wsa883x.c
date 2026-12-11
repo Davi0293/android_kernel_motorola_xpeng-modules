@@ -176,7 +176,7 @@ static struct regmap_irq_chip wsa883x_regmap_irq_chip = {
 	.num_regs = 2,
 	.status_base = WSA883X_INTR_STATUS0,
 	.mask_base = WSA883X_INTR_MASK0,
-	.type_base = WSA883X_INTR_LEVEL0,
+	/* 6.6: regmap_irq_chip.type_base removed (unused: num_type_reg = 0) .type_base = WSA883X_INTR_LEVEL0, */
 	.ack_base = WSA883X_INTR_CLEAR0,
 	.use_ack = 1,
 	.runtime_pm = false,
@@ -1447,6 +1447,7 @@ static int wsa883x_soc_codec_resume(struct snd_soc_component *component)
 }
 
 static const struct snd_soc_component_driver soc_codec_dev_wsa883x_wsa = {
+	.legacy_dai_naming = 1,
 	.name = "",
 	.probe = wsa883x_codec_probe,
 	.remove = wsa883x_codec_remove,

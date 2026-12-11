@@ -3715,7 +3715,6 @@ static const struct snd_pcm_ops msm_lsm_ops = {
 	.compat_ioctl   = msm_lsm_ioctl_compat,
 #endif /* CONFIG_AUDIO_QGKI */
 	.hw_params      = msm_lsm_hw_params,
-	.copy_user      = msm_lsm_pcm_copy,
 	.pointer        = msm_lsm_pcm_pointer,
 };
 
@@ -3797,7 +3796,10 @@ static int msm_asoc_lsm_new__construct(struct snd_soc_component *component,
 	return msm_asoc_lsm_new(rtd);
 }
 
+XPENG_COMPONENT_COPY_ITER(msm_lsm_ops__copy_user_iter, msm_lsm_ops__copy_user)
+
 static struct snd_soc_component_driver msm_soc_component = {
+	.legacy_dai_naming = 1,
 	.name		= DRV_NAME,
 	.open = msm_lsm_ops__open,
 	.close = msm_lsm_ops__close,
@@ -3805,7 +3807,7 @@ static struct snd_soc_component_driver msm_soc_component = {
 	.prepare = msm_lsm_ops__prepare,
 	.compat_ioctl = msm_lsm_ops__compat_ioctl,
 	.hw_params = msm_lsm_ops__hw_params,
-	.copy_user = msm_lsm_ops__copy_user,
+	.copy = msm_lsm_ops__copy_user_iter,
 	.pointer = msm_lsm_ops__pointer,
 	.pcm_construct = msm_asoc_lsm_new__construct,
 	.probe		= msm_asoc_lsm_probe,

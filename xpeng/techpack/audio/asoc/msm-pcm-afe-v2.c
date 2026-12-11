@@ -847,7 +847,6 @@ static snd_pcm_uframes_t msm_afe_pointer(struct snd_pcm_substream *substream)
 
 static const struct snd_pcm_ops msm_afe_ops = {
 	.open           = msm_afe_open,
-	.copy_user      = msm_afe_copy,
 	.hw_params	= msm_afe_hw_params,
 	.trigger	= msm_afe_trigger,
 	.close          = msm_afe_close,
@@ -930,10 +929,13 @@ static int msm_asoc_pcm_new__construct(struct snd_soc_component *component,
 	return msm_asoc_pcm_new(rtd);
 }
 
+XPENG_COMPONENT_COPY_ITER(msm_afe_ops__copy_user_iter, msm_afe_ops__copy_user)
+
 static struct snd_soc_component_driver msm_soc_component = {
+	.legacy_dai_naming = 1,
 	.name		= DRV_NAME,
 	.open = msm_afe_ops__open,
-	.copy_user = msm_afe_ops__copy_user,
+	.copy = msm_afe_ops__copy_user_iter,
 	.hw_params = msm_afe_ops__hw_params,
 	.trigger = msm_afe_ops__trigger,
 	.close = msm_afe_ops__close,

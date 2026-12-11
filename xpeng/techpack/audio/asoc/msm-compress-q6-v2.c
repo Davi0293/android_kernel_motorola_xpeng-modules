@@ -5835,6 +5835,7 @@ static const struct snd_compress_ops msm_compr_ops__compress = {
 };
 
 static struct snd_soc_component_driver msm_soc_component = {
+	.legacy_dai_naming = 1,
 	.name		= DRV_NAME,
 	.probe		= msm_compr_probe,
 	.compress_ops = &msm_compr_ops__compress,

@@ -25,7 +25,7 @@
 #include <linux/ratelimit.h>
 #include <soc/qcom/boot_stats.h>
 #include <soc/qcom/subsystem_restart.h>
-#include <linux/qcom_scm.h>
+#include <linux/firmware/qcom/qcom_scm.h>
 #include <soc/snd_event.h>
 #include <dsp/apr_audio-v2.h>
 #include <dsp/audio_notifier.h>

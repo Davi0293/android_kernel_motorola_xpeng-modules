@@ -106,7 +106,7 @@ static struct regmap_irq_chip wcd937x_regmap_irq_chip = {
 #if IS_ENABLED(CONFIG_AUDIO_QGKI)
 	.clear_ack = 1,
 #endif
-	.type_base = WCD937X_DIGITAL_INTR_LEVEL_0,
+	/* 6.6: regmap_irq_chip.type_base removed (unused: num_type_reg = 0) .type_base = WCD937X_DIGITAL_INTR_LEVEL_0, */
 	.runtime_pm = false,
 	.handle_post_irq = wcd937x_handle_post_irq,
 	.irq_drv_data = NULL,
@@ -2995,6 +2995,7 @@ static void wcd937x_soc_codec_remove(struct snd_soc_component *component)
 }
 
 static const struct snd_soc_component_driver soc_codec_dev_wcd937x = {
+	.legacy_dai_naming = 1,
 	.name = WCD937X_DRV_NAME,
 	.probe = wcd937x_soc_codec_probe,
 	.remove = wcd937x_soc_codec_remove,

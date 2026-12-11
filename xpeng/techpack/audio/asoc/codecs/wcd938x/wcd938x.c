@@ -139,7 +139,7 @@ static struct regmap_irq_chip wcd938x_regmap_irq_chip = {
 	.num_regs = 3,
 	.status_base = WCD938X_DIGITAL_INTR_STATUS_0,
 	.mask_base = WCD938X_DIGITAL_INTR_MASK_0,
-	.type_base = WCD938X_DIGITAL_INTR_LEVEL_0,
+	/* 6.6: regmap_irq_chip.type_base removed (unused: num_type_reg = 0) .type_base = WCD938X_DIGITAL_INTR_LEVEL_0, */
 	.ack_base = WCD938X_DIGITAL_INTR_CLEAR_0,
 	.use_ack = 1,
 	.runtime_pm = false,
@@ -3993,6 +3993,7 @@ static int wcd938x_soc_codec_resume(struct snd_soc_component *component)
 }
 
 static struct snd_soc_component_driver soc_codec_dev_wcd938x = {
+	.legacy_dai_naming = 1,
 	.name = WCD938X_DRV_NAME,
 	.probe = wcd938x_soc_codec_probe,
 	.remove = wcd938x_soc_codec_remove,

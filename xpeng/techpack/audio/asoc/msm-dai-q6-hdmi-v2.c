@@ -542,6 +542,8 @@ static struct snd_soc_dai_ops msm_dai_q6_hdmi_ops = {
 	.shutdown	= msm_dai_q6_hdmi_shutdown,
 };
 
+static struct snd_soc_dai_ops msm_dai_q6_hdmi_ops_xp1;
+
 static struct snd_soc_dai_driver msm_dai_q6_hdmi_hdmi_rx_dai = {
 	.playback = {
 		.stream_name = "HDMI Playback",
@@ -558,11 +560,19 @@ static struct snd_soc_dai_driver msm_dai_q6_hdmi_hdmi_rx_dai = {
 		.rate_max = 192000,
 		.rate_min = 48000,
 	},
-	.ops = &msm_dai_q6_hdmi_ops,
 	.id = HDMI_RX,
+	.ops = &msm_dai_q6_hdmi_ops_xp1,
+};
+
+static struct snd_soc_dai_ops msm_dai_q6_hdmi_ops_xp1 = {
+	.prepare	= msm_dai_q6_hdmi_prepare,
+	.hw_params	= msm_dai_q6_hdmi_hw_params,
+	.shutdown	= msm_dai_q6_hdmi_shutdown,
 	.probe = msm_dai_q6_hdmi_dai_probe,
 	.remove = msm_dai_q6_hdmi_dai_remove,
 };
+
+
 
 static struct snd_soc_dai_driver msm_dai_q6_hdmi_hdmi_ms_rx_dai = {
 	.playback = {
@@ -580,11 +590,12 @@ static struct snd_soc_dai_driver msm_dai_q6_hdmi_hdmi_ms_rx_dai = {
 		.rate_max = 192000,
 		.rate_min = 48000,
 	},
-	.ops = &msm_dai_q6_hdmi_ops,
 	.id = HDMI_RX_MS,
-	.probe = msm_dai_q6_hdmi_dai_probe,
-	.remove = msm_dai_q6_hdmi_dai_remove,
+	.ops = &msm_dai_q6_hdmi_ops_xp1,
 };
+
+
+
 
 static struct snd_soc_dai_driver msm_dai_q6_display_port_rx_dai[] = {
 	{
@@ -603,10 +614,8 @@ static struct snd_soc_dai_driver msm_dai_q6_display_port_rx_dai[] = {
 			.rate_max =     192000,
 			.rate_min =     48000,
 		},
-		.ops = &msm_dai_q6_hdmi_ops,
 		.id = MSM_DISPLAY_PORT,
-		.probe = msm_dai_q6_hdmi_dai_probe,
-		.remove = msm_dai_q6_hdmi_dai_remove,
+		.ops = &msm_dai_q6_hdmi_ops_xp1,
 	},
 	{
 		.playback = {
@@ -624,14 +633,15 @@ static struct snd_soc_dai_driver msm_dai_q6_display_port_rx_dai[] = {
 			.rate_max =     192000,
 			.rate_min =     48000,
 		},
-		.ops = &msm_dai_q6_hdmi_ops,
 		.id = MSM_DISPLAY_PORT1,
-		.probe = msm_dai_q6_hdmi_dai_probe,
-		.remove = msm_dai_q6_hdmi_dai_remove,
+		.ops = &msm_dai_q6_hdmi_ops_xp1,
 	},
 };
 
+
+
 static const struct snd_soc_component_driver msm_dai_hdmi_q6_component = {
+	.legacy_dai_naming = 1,
 	.name		= "msm-dai-q6-hdmi",
 };
 
