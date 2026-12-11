@@ -464,7 +464,14 @@ static int open_utags(struct blkdev *cb)
 #if LINUX_VERSION_CODE >= KERNEL_VERSION(5, 10, 0) || defined(CONFIG_MMI_UTAG_RW_BIO)
 	struct block_device *bdev = NULL;
 
+#if LINUX_VERSION_CODE >= KERNEL_VERSION(6, 5, 0)
+	/* 6.5+: 4 args, and a non-NULL holder now means an exclusive claim
+	 * (BLK_OPEN_EXCL); 5.10 ignored the holder without FMODE_EXCL, so pass
+	 * NULL to keep the shared open */
+	bdev = blkdev_get_by_path(cb->name, BLK_OPEN_READ | BLK_OPEN_WRITE, NULL, NULL);
+#else
 	bdev = blkdev_get_by_path(cb->name, FMODE_READ | FMODE_WRITE, cb);
+#endif
 
 	if (IS_ERR(bdev)) {
 		pr_err("(%s) failed get block device\n", cb->name);
