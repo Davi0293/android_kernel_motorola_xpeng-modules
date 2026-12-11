@@ -893,8 +893,10 @@ static int gf_probe(struct platform_device *pdev)
 #endif
 	gf_dev->irq = gf_irq_num(gf_dev);
 
+	/* xpeng 6.6: start disabled, matching irq_enabled == 0; the request left it enabled, the
+	 * gf_disable_irq() below was a no-op and the first open's enable_irq() was unbalanced (WARN) */
 	status = request_threaded_irq(gf_dev->irq, NULL, gf_irq,
-			IRQF_TRIGGER_RISING | IRQF_ONESHOT,
+			IRQF_TRIGGER_RISING | IRQF_ONESHOT | IRQF_NO_AUTOEN,
 			"gf", gf_dev);
 
 	if (status) {
@@ -903,7 +905,6 @@ static int gf_probe(struct platform_device *pdev)
 	}
 
 	//gf_dev->irq_enabled = 1;
-	gf_disable_irq(gf_dev);
 	device_init_wakeup(dev, true);
 #ifdef MMI_RELAY_MODULE
 	fpsData = FPS_init(dev);
@@ -1024,7 +1025,7 @@ static int __init gf_init(void)
 		return status;
 	}
 	SPIDEV_MAJOR = status;
-	gf_class = class_create(THIS_MODULE, CLASS_NAME);
+	gf_class = class_create(CLASS_NAME);
 	if (IS_ERR(gf_class)) {
 		unregister_chrdev(SPIDEV_MAJOR, gf_driver.driver.name);
 		pr_warn("Failed to create class.\n");
