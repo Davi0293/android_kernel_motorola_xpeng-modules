@@ -713,4 +713,23 @@ void kgsl_work_period_update(struct kgsl_device *device,
  * @kref: Pointer to context refcount
  */
 void kgsl_context_destroy_deferred(struct kref *kref);
+
+/*
+ * xpeng: 5.4 kgsl (kgsl_copy_from_user) copied min(usize, ksize) and ignored
+ * extra trailing bytes; newer kgsl uses copy_struct_from_user(), which rejects
+ * a larger user struct with a nonzero tail (-E2BIG -> -EFAULT). The lahaina
+ * vendor GL driver (5.4 era) passes such lists, so its submissions were dropped
+ * and waiters on their timestamps hung (SurfaceFlinger/HWUI). 5.10: 0de92d1b98e3.
+ */
+static inline int kgsl_copy_struct_compat(void *dst, size_t ksize,
+		const void __user *src, size_t usize)
+{
+	size_t copy = min(ksize, usize);
+
+	if (!copy)
+		return -EINVAL;
+	memset(dst, 0, ksize);
+	return copy_from_user(dst, src, copy) ? -EFAULT : 0;
+}
+
 #endif /* __KGSL_H */

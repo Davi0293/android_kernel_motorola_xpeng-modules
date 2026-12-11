@@ -13,6 +13,10 @@ ifeq ($(CONFIG_QTI_QUIN_GVM),)
 	endif
 endif
 
+# xpeng: lahaina (SM8350, A660) = waipio settings, same as the 5.10 in-tree kgsl config
+ifeq ($(CONFIG_ARCH_LAHAINA), y)
+	include $(KGSL_PATH)/config/gki_lahaina.conf
+endif
 ifeq ($(CONFIG_ARCH_WAIPIO), y)
 	include $(KGSL_PATH)/config/gki_waipiodisp.conf
 endif
