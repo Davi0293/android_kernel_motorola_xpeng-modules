@@ -392,7 +392,7 @@ static int fpc1020_create_sysfs(struct fpc1020_data *fpc1020, bool create) {
 			goto ALLOC_REGION;
 		}
 		if (!fingerprint_class) {
-			fingerprint_class = class_create(THIS_MODULE, "fingerprint");
+			fingerprint_class = class_create("fingerprint");
 			if (IS_ERR(fingerprint_class)) {
 				dev_err(dev, "%s create fingerprint class failed.\n", __func__);
 				rc = PTR_ERR(fingerprint_class);
