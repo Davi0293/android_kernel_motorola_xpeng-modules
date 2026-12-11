@@ -56,6 +56,7 @@
 #include <linux/of_gpio.h>
 #include <linux/regulator/consumer.h>
 #include <linux/spi/spi.h>
+#include <linux/pinctrl/consumer.h>	/* xpeng 6.6: no longer pulled in by of_gpio.h */
 
 #include <linux/pm_wakeup.h>
 #include "etxxx_fp.h"
@@ -1020,7 +1021,7 @@ static int egisfp_fb_callback(struct notifier_block *nb, unsigned long val, void
 {
 	struct egisfp_dev_t *egis_dev = NULL;
 	char *envp[2];
-	int ret = 0;
+	int ret __maybe_unused = 0;	/* xpeng 6.6: only used with CONFIG_PANEL_NOTIFICATIONS */
 #if defined(CONFIG_PANEL_NOTIFICATIONS)
 	INFO_PRINT(" %s : got notify value = %d \n", __func__, (int)val);
 	egis_dev = container_of(nb, struct egisfp_dev_t, notifier);
@@ -1256,7 +1257,7 @@ int egisfp_probe(struct platform_device *pdev)
 		ERROR_PRINT(" %s : register_chrdev error \n", __func__);
 		return status;
 	}
-	egisfp_class = class_create(THIS_MODULE, EGIS_CLASS_NAME);
+	egisfp_class = class_create(EGIS_CLASS_NAME);	/* xpeng 6.6: no owner argument */
 	if (IS_ERR(egisfp_class))
 	{
 		ERROR_PRINT(" %s : class_create error \n", __func__);
