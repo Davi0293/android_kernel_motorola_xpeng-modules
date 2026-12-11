@@ -15,9 +15,10 @@
 
 #if KERNEL_VERSION(5, 4, 0) <= LINUX_VERSION_CODE
 
+/* xpeng 6.6: ION constants from the 6.6 uapi msm_ion.h (no kernel ion.h); qcom_scm.h moved */
 #include <linux/msm_ion.h>
 #include <linux/ion.h>
-#include <linux/qcom_scm.h>
+#include <linux/firmware/qcom/qcom_scm.h>
 
 #else
 

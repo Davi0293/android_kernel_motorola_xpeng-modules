@@ -795,10 +795,21 @@ static const struct i2c_device_id cam_ois_i2c_id[] = {
 	{ }
 };
 
+/* xpeng 6.6: i2c probe takes no id (6.3), remove returns void (6.1) */
+static int xpeng_cam_ois_i2c_driver_probe(struct i2c_client *client)
+{
+	return cam_ois_i2c_driver_probe(client, i2c_client_get_device_id(client));
+}
+
+static void xpeng_cam_ois_i2c_driver_remove(struct i2c_client *dev)
+{
+	cam_ois_i2c_driver_remove(dev);
+}
+
 static struct i2c_driver cam_ois_i2c_driver = {
 	.id_table = cam_ois_i2c_id,
-	.probe  = cam_ois_i2c_driver_probe,
-	.remove = cam_ois_i2c_driver_remove,
+	.probe  = xpeng_cam_ois_i2c_driver_probe,
+	.remove = xpeng_cam_ois_i2c_driver_remove,
 	.driver = {
 		.name = "msm_ois",
 	},

@@ -80,7 +80,11 @@ static int cam_mem_util_map_cpu_va(struct dma_buf *dmabuf,
 		return rc;
 	}
 
-	addr = dma_buf_vmap(dmabuf);
+	{	/* xpeng 6.6: iosys_map + unlocked vmap (6.2) */
+		struct iosys_map map;
+
+		addr = dma_buf_vmap_unlocked(dmabuf, &map) ? NULL : map.vaddr;
+	}
 	if (!addr) {
 		CAM_ERR(CAM_MEM, "kernel map fail");
 		*vaddr = 0;
@@ -108,7 +112,11 @@ static int cam_mem_util_unmap_cpu_va(struct dma_buf *dmabuf,
 		return -EINVAL;
 	}
 
-	dma_buf_vunmap(dmabuf, (void *)vaddr);
+	{	/* xpeng 6.6 */
+		struct iosys_map map = IOSYS_MAP_INIT_VADDR((void *)vaddr);
+
+		dma_buf_vunmap_unlocked(dmabuf, &map);
+	}
 
 	/*
 	 * dma_buf_begin_cpu_access() and

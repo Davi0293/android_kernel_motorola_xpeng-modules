@@ -4,6 +4,7 @@
  * Copyright (c) 2023-2024 Qualcomm Innovation Center, Inc. All rights reserved.
  */
 
+#include <linux/pinctrl/consumer.h>	/* xpeng 6.6: no longer pulled in via of_gpio.h */
 #include <linux/kernel.h>
 #include <clocksource/arm_arch_timer.h>
 #include "cam_sensor_util.h"
@@ -372,7 +373,7 @@ int32_t cam_sensor_util_write_qtimer_to_io_buffer(
 
 		rc = cam_sensor_util_get_current_qtimer_ns(&qtime_ns);
 		if (rc < 0) {
-			CAM_ERR(CAM_SENSOR, "failed to get qtimer rc:%d");
+			CAM_ERR(CAM_SENSOR, "failed to get qtimer rc:%d", rc);
 			return rc;
 		}
 

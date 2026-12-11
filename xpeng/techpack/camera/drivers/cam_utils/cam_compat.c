@@ -234,3 +234,17 @@ int camera_component_match_add_drivers(struct device *master_dev,
 end:
 	return rc;
 }
+
+/* xpeng 6.6: of_fdt_get_ddrtype() (5.x QCOM drivers/of) is gone: read /memory ddr_device_type, -ENOENT if absent */
+int xpeng_of_fdt_get_ddrtype(void)
+{
+	struct device_node *np = of_find_node_by_path("/memory");
+	u32 t;
+	int rc;
+
+	if (!np)
+		return -ENOENT;
+	rc = of_property_read_u32(np, "ddr_device_type", &t);
+	of_node_put(np);
+	return rc ? -ENOENT : (int)t;
+}

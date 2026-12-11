@@ -4,6 +4,7 @@
  * Copyright (c) 2024 Qualcomm Innovation Center, Inc. All rights reserved.
  */
 
+#include <linux/pinctrl/consumer.h>	/* xpeng 6.6: no longer pulled in via of_gpio.h */
 #include <linux/init.h>
 #include <linux/kernel.h>
 #include <linux/module.h>
@@ -254,7 +255,7 @@ int cam_res_mgr_util_shared_gpio_check_hold(uint gpio)
 
 	if (is_shared_gpio && is_shared_pctrl_gpio) {
 		CAM_ERR(CAM_RES,
-			"gpio %u cannot be shared between pinctrl and gpio");
+			"gpio %u cannot be shared between pinctrl and gpio", gpio);
 		return -EINVAL;
 	}
 

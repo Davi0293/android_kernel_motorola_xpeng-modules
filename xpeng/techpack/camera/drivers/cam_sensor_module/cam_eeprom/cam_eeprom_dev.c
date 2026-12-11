@@ -589,14 +589,31 @@ static const struct i2c_device_id cam_eeprom_i2c_id[] = {
 	{ }
 };
 
+/* xpeng 6.6: i2c probe takes no id (6.3), remove returns void (6.1) */
+static int xpeng_cam_eeprom_i2c_driver_probe(struct i2c_client *client)
+{
+	return cam_eeprom_i2c_driver_probe(client, i2c_client_get_device_id(client));
+}
+
+static void xpeng_cam_eeprom_i2c_driver_remove(struct i2c_client *dev)
+{
+	cam_eeprom_i2c_driver_remove(dev);
+}
+
 static struct i2c_driver cam_eeprom_i2c_driver = {
 	.id_table = cam_eeprom_i2c_id,
-	.probe  = cam_eeprom_i2c_driver_probe,
-	.remove = cam_eeprom_i2c_driver_remove,
+	.probe  = xpeng_cam_eeprom_i2c_driver_probe,
+	.remove = xpeng_cam_eeprom_i2c_driver_remove,
 	.driver = {
 		.name = "msm_eeprom",
 	},
 };
+
+/* xpeng 6.6: spi probe takes no id (6.3), remove returns void (6.1) */
+static void xpeng_cam_eeprom_spi_driver_remove(struct spi_device *dev)
+{
+	cam_eeprom_spi_driver_remove(dev);
+}
 
 static struct spi_driver cam_eeprom_spi_driver = {
 	.driver = {
@@ -605,7 +622,7 @@ static struct spi_driver cam_eeprom_spi_driver = {
 		.of_match_table = cam_eeprom_dt_match,
 	},
 	.probe = cam_eeprom_spi_driver_probe,
-	.remove = cam_eeprom_spi_driver_remove,
+	.remove = xpeng_cam_eeprom_spi_driver_remove,
 };
 int cam_eeprom_driver_init(void)
 {

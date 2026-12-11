@@ -4,6 +4,7 @@
  * Copyright (c) 2023 Qualcomm Innovation Center, Inc. All rights reserved.
  */
 
+#include <linux/pinctrl/consumer.h>	/* xpeng 6.6: no longer pulled in via of_gpio.h */
 #include <linux/of.h>
 #include <linux/clk.h>
 #include <linux/slab.h>
@@ -1123,7 +1124,8 @@ static int cam_soc_util_get_gpio_info(struct cam_hw_soc_info *soc_info)
 		return -EINVAL;
 	}
 
-	gpio_array_size = of_gpio_count(of_node);
+	/* xpeng 6.6: of_gpio_count()/of_get_gpio() removed (6.2/6.3): same "gpios" lookups */
+	gpio_array_size = of_count_phandle_with_args(of_node, "gpios", "#gpio-cells");
 
 	if (gpio_array_size <= 0)
 		return 0;
@@ -1135,7 +1137,7 @@ static int cam_soc_util_get_gpio_info(struct cam_hw_soc_info *soc_info)
 		goto free_gpio_conf;
 
 	for (i = 0; i < gpio_array_size; i++) {
-		gpio_array[i] = of_get_gpio(of_node, i);
+		gpio_array[i] = of_get_named_gpio(of_node, "gpios", i);
 		CAM_DBG(CAM_UTIL, "gpio_array[%d] = %d", i, gpio_array[i]);
 	}
 
@@ -1424,14 +1426,26 @@ int cam_soc_util_get_dt_properties(struct cam_hw_soc_info *soc_info)
 			soc_info->dev_name);
 		rc = 0;
 	} else {
-		soc_info->irq_line =
-			platform_get_resource_byname(soc_info->pdev,
-			IORESOURCE_IRQ, soc_info->irq_name);
+		/*
+		 * xpeng 6.6: OF no longer adds IRQ resources to platform devices (6.0), so
+		 * platform_get_resource_byname(IORESOURCE_IRQ) is NULL: build the resource the
+		 * rest of the driver uses (irq_line->start) from platform_get_irq_byname().
+		 */
+		int irq = platform_get_irq_byname(soc_info->pdev,
+			soc_info->irq_name);
+
+		soc_info->irq_line = irq < 0 ? NULL :
+			devm_kzalloc(&soc_info->pdev->dev,
+				sizeof(*soc_info->irq_line), GFP_KERNEL);
 		if (!soc_info->irq_line) {
 			CAM_ERR(CAM_UTIL, "no irq resource");
 			rc = -ENODEV;
 			return rc;
 		}
+		soc_info->irq_line->start = irq;
+		soc_info->irq_line->end = irq;
+		soc_info->irq_line->flags = IORESOURCE_IRQ;
+		soc_info->irq_line->name = soc_info->irq_name;
 	}
 
 	rc = of_property_read_string_index(of_node, "compatible", 0,

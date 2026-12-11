@@ -21,6 +21,85 @@
 static uint default_on_timer = 2;
 module_param(default_on_timer, uint, 0644);
 
+/*
+ * xpeng: torch strength (6.6/port-notes/camera/TORCH-STRENGTH-6.6.md), in percent of the current the HAL asks for a
+ * torch. Two of them, because a flashlight and a camera torch want different light:
+ *  - torch_strength (1..100): the flashlight, i.e. setTorchMode (non-realtime WIDGET op);
+ *  - camera_torch_strength (1..250): FLASH_MODE_TORCH in a camera session (realtime op); above 100 for slow motion,
+ *    whose short exposures need more light (250 % of CamX's 60 mA = 150 mA, the pre-flash current; the torch
+ *    channel limit is 500 mA).
+ * The odm init.xpeng66.camera.rc writes them from persist.vendor.xpeng.{torch,camera_torch}_strength (org.xpeng.parts).
+ * A torch is a FIRELOW of at most XPENG_TORCH_MAX_MA on every LED: CamX asks 60 mA per LED for both, and 150 mA for
+ * the pre-flash, which keeps the HAL's current (its flash AE meters the pre-flash). Writing a parameter re-applies
+ * the new level to a torch of its kind that is on.
+ */
+#define XPENG_TORCH_MAX_MA	100
+static uint xpeng_torch_pct = 100;
+static uint xpeng_cam_torch_pct = 100;
+static DEFINE_MUTEX(xpeng_torch_lock);
+/*
+ * under xpeng_torch_lock: the controller whose torch is on (NULL: none), whether it is a camera torch, and what the
+ * HAL asked for each LED
+ */
+static struct cam_flash_ctrl *xpeng_torch_fctrl;
+static bool xpeng_torch_cam;
+static uint32_t xpeng_torch_req_ma[CAM_FLASH_MAX_LED_TRIGGERS];
+
+static uint32_t xpeng_torch_scale(uint32_t ma, bool cam, uint32_t max_ma)
+{
+	uint pct = cam ? READ_ONCE(xpeng_cam_torch_pct) : READ_ONCE(xpeng_torch_pct);
+
+	if (!ma)
+		return 0;
+	return clamp_t(uint32_t, DIV_ROUND_CLOSEST(ma * pct, 100), 1, max_ma);
+}
+
+static int xpeng_torch_pct_set(const char *val, const struct kernel_param *kp)
+{
+	bool cam = kp->arg == &xpeng_cam_torch_pct;
+	struct cam_flash_private_soc *soc;
+	struct cam_flash_ctrl *f;
+	uint pct;
+	int rc, i;
+
+	rc = kstrtouint(val, 0, &pct);
+	if (rc)
+		return rc;
+	mutex_lock(&xpeng_torch_lock);
+	WRITE_ONCE(*(uint *)kp->arg, clamp(pct, 1u, cam ? 250u : 100u));
+	f = xpeng_torch_fctrl;
+	if (f && xpeng_torch_cam == cam) {
+		soc = (struct cam_flash_private_soc *)f->soc_info.soc_private;
+		for (i = 0; i < f->torch_num_sources; i++)
+			if (f->torch_trigger[i])
+				cam_res_mgr_led_trigger_event(f->torch_trigger[i],
+					xpeng_torch_scale(xpeng_torch_req_ma[i], cam,
+						soc->torch_max_current[i]));
+		CAM_DBG(CAM_FLASH, "%s torch strength %u%%: re-applied",
+			cam ? "camera" : "flashlight", *(uint *)kp->arg);
+	}
+	mutex_unlock(&xpeng_torch_lock);
+	return 0;
+}
+
+static const struct kernel_param_ops xpeng_torch_pct_ops = {
+	.set = xpeng_torch_pct_set,
+	.get = param_get_uint,
+};
+module_param_cb(torch_strength, &xpeng_torch_pct_ops, &xpeng_torch_pct, 0644);
+MODULE_PARM_DESC(torch_strength, "flashlight current in percent of the HAL's (1-100)");
+module_param_cb(camera_torch_strength, &xpeng_torch_pct_ops, &xpeng_cam_torch_pct, 0644);
+MODULE_PARM_DESC(camera_torch_strength, "camera session torch current in percent of the HAL's (1-250)");
+
+/* xpeng: the torch of flash_ctrl went off (OFF, or a main flash took over) */
+static void xpeng_torch_off(struct cam_flash_ctrl *flash_ctrl)
+{
+	mutex_lock(&xpeng_torch_lock);
+	if (xpeng_torch_fctrl == flash_ctrl)
+		xpeng_torch_fctrl = NULL;
+	mutex_unlock(&xpeng_torch_lock);
+}
+
 static int flash_initstate = 0;
 static struct i2c_settings_list*  i2c_flash_off = NULL;
 static struct i2c_settings_list*
@@ -447,6 +526,24 @@ static int cam_flash_ops(struct cam_flash_ctrl *flash_ctrl,
 		flash_ctrl->soc_info.soc_private;
 
 	if (op == CAMERA_SENSOR_FLASH_OP_FIRELOW) {
+		/*
+		 * xpeng: a torch (not the pre-flash) gets the torch strength: the flashlight's for the WIDGET op
+		 * (setTorchMode), the camera's for the others (FLASH_MODE_TORCH in a session)
+		 */
+		bool torch = true, cam = !(flash_data == &flash_ctrl->nrt_info &&
+			flash_ctrl->nrt_info.cmn_attr.cmd_type == CAMERA_SENSOR_FLASH_CMD_TYPE_WIDGET);
+
+		for (i = 0; i < flash_ctrl->torch_num_sources; i++)
+			if (flash_ctrl->torch_trigger[i] &&
+				flash_data->led_current_ma[i] > XPENG_TORCH_MAX_MA)
+				torch = false;
+		mutex_lock(&xpeng_torch_lock);
+		if (torch) {
+			xpeng_torch_fctrl = flash_ctrl;
+			xpeng_torch_cam = cam;
+		} else if (xpeng_torch_fctrl == flash_ctrl) {
+			xpeng_torch_fctrl = NULL;
+		}
 		for (i = 0; i < flash_ctrl->torch_num_sources; i++) {
 			if (flash_ctrl->torch_trigger[i]) {
 				max_current = soc_private->torch_max_current[i];
@@ -455,14 +552,19 @@ static int cam_flash_ops(struct cam_flash_ctrl *flash_ctrl,
 					curr = flash_data->led_current_ma[i];
 				else
 					curr = max_current;
+				xpeng_torch_req_ma[i] = curr;
+				if (torch)
+					curr = xpeng_torch_scale(curr, cam, max_current);
 			}
 			CAM_DBG(CAM_FLASH, "Led_Torch[%d]: Current: %d",
 				i, curr);
 			cam_res_mgr_led_trigger_event(
 				flash_ctrl->torch_trigger[i], curr);
 		}
+		mutex_unlock(&xpeng_torch_lock);
 	} else if ((op == CAMERA_SENSOR_FLASH_OP_FIREHIGH) ||
 		(op == CAMERA_SENSOR_FLASH_OP_FIREDURATION)) {
+		xpeng_torch_off(flash_ctrl);
 		for (i = 0; i < flash_ctrl->flash_num_sources; i++) {
 			if (flash_ctrl->flash_trigger[i]) {
 				max_current = soc_private->flash_max_current[i];
@@ -533,6 +635,7 @@ int cam_flash_off(struct cam_flash_ctrl *flash_ctrl)
 		return -EINVAL;
 	}
 	CAM_DBG(CAM_FLASH, "Flash OFF Triggered");
+	xpeng_torch_off(flash_ctrl);
 	if (flash_ctrl->switch_trigger)
 		cam_res_mgr_led_trigger_event(flash_ctrl->switch_trigger,
 			(enum led_brightness)LED_SWITCH_OFF);

@@ -72,6 +72,12 @@ end:
 	return rc;
 }
 
+/*
+ * xpeng 6.6: icc_get(dev, src_id, dst_id) is gone (6.6 icc_get takes node names and is internal). As the 6.6
+ * camera-kernel (cam_icc_get_path, >= 6.5): every path is listed by name on the CPAS node
+ * (lahaina-xpeng66-camera.dtsi) and looked up with of_icc_get(); the client name is the interconnect-names
+ * string of its own node (cpas node: cam_ahb, qcom,axi-port-mnoc children: cam_hf_0 / cam_sf_0 / cam_sf_icp).
+ */
 int cam_soc_bus_client_register(struct platform_device *pdev,
 	struct device_node *dev_node, void **client,
 	struct cam_soc_bus_client_common_data *common_data)
@@ -100,9 +106,7 @@ int cam_soc_bus_client_register(struct platform_device *pdev,
 
 	bus_client->client_data = bus_client_data;
 	bus_client->common_data = common_data;
-	bus_client_data->icc_data = icc_get(&pdev->dev,
-		bus_client->common_data->src_id,
-		bus_client->common_data->dst_id);
+	bus_client_data->icc_data = of_icc_get(&pdev->dev, bus_client->common_data->name);	/* xpeng 6.6 */
 	if (IS_ERR_OR_NULL(bus_client_data->icc_data)) {
 		CAM_ERR(CAM_UTIL, "failed in register bus client");
 		rc = -EINVAL;
