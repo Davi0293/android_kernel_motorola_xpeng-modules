@@ -1333,6 +1333,24 @@ static int _sde_cp_crtc_cache_blob_property(struct drm_crtc *crtc,
 		DRM_ERROR("invalid blob id %lld feature %d\n", val, prop_node->feature);
 		return -EINVAL;
 	}
+	/*
+	 * xpeng: the display HAL of this device (5.4 era) sends the old struct drm_msm_sixzone, which ends after
+	 * curve[] (3104 bytes); 6.6 appended sat_adjust_p0/p1 and curve_p2[] (4648). The old layout is a prefix of
+	 * the new one: copy it into a zeroed blob of the new size. SIXZONE_SV_ENABLE is never set by the old HAL,
+	 * and the zeroed tail is what the v1 (lahaina) programming path ignores anyway.
+	 */
+	if (prop_node->feature == SDE_CP_CRTC_DSPP_SIXZONE && blob->length < prop_node->prop_blob_sz &&
+	    blob->length >= offsetof(struct drm_msm_sixzone, sat_adjust_p0)) {
+		struct drm_property_blob *full = drm_property_create_blob(crtc->dev, prop_node->prop_blob_sz, NULL);
+
+		if (IS_ERR(full)) {
+			drm_property_blob_put(blob);
+			return PTR_ERR(full);
+		}
+		memcpy(full->data, blob->data, offsetof(struct drm_msm_sixzone, sat_adjust_p0));
+		drm_property_blob_put(blob);
+		blob = full;
+	}
 	if (blob->length != prop_node->prop_blob_sz) {
 		DRM_ERROR("invalid blob len %zd exp %d feature %d\n",
 		    blob->length, prop_node->prop_blob_sz, prop_node->feature);
