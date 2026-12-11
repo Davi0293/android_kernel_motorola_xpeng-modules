@@ -8,6 +8,7 @@
 
 #include "adreno.h"
 #include "adreno_a5xx.h"
+#include "adreno_a6xx.h"
 
 /*
  * Add a perfcounter to the per-fd list.
@@ -189,12 +190,22 @@ static long adreno_ioctl_read_calibrated_ts(struct kgsl_device_private *dev_priv
 	u64 *ts = NULL;
 	u64 start;
 	u64 samples[KGSL_CALIBRATED_TIME_DOMAIN_MAX] = {0};
+	struct kgsl_device *device = dev_priv->device;
+	bool a6xx_ao = false;
 	u32 i;
 	int ret = 0;
 
-	/* Reading calibrated timestamps requires the CX timer be initialized */
-	if (!test_bit(ADRENO_DEVICE_CX_TIMER_INITIALIZED, &adreno_dev->priv))
-		return -EOPNOTSUPP;
+	/*
+	 * Reading calibrated timestamps requires the CX timer be initialized.
+	 * xpeng: A6xx with a GMU (A660) has no CX timer synchronised with the CPU arch timer (gen7_9/gen8 only).
+	 * Its always-on counter runs at 19.2 MHz but from its own base (it restarts when the GMU boots), so the
+	 * device time is that counter, sampled next to the CPU clocks with the GPU held active.
+	 */
+	if (!test_bit(ADRENO_DEVICE_CX_TIMER_INITIALIZED, &adreno_dev->priv)) {
+		if (!adreno_is_a6xx(adreno_dev) || !gmu_core_isenabled(device))
+			return -EOPNOTSUPP;
+		a6xx_ao = true;
+	}
 
 	/* Check that the number of timestamps is reasonable */
 	if (!reads->count ||
@@ -224,13 +235,24 @@ static long adreno_ioctl_read_calibrated_ts(struct kgsl_device_private *dev_priv
 		goto done;
 	}
 
+	/* xpeng A6xx: the GMU must be up to read its always-on counter */
+	if (a6xx_ao) {
+		mutex_lock(&device->mutex);
+		ret = adreno_active_count_get(adreno_dev);
+		if (ret) {
+			mutex_unlock(&device->mutex);
+			goto done;
+		}
+	}
+
 	/* Disable local irqs to prevent context switch delays */
 	local_irq_save(flags);
 
 	/* Sample the MONOTONIC_RAW domain for use in calculating deviation */
 	start = (u64)ktime_to_ns(ktime_get_raw());
 
-	samples[KGSL_CALIBRATED_TIME_DOMAIN_DEVICE] =
+	samples[KGSL_CALIBRATED_TIME_DOMAIN_DEVICE] = a6xx_ao ?
+				a6xx_read_alwayson(adreno_dev) :
 				adreno_read_cx_timer(adreno_dev);
 	samples[KGSL_CALIBRATED_TIME_DOMAIN_MONOTONIC] =
 				(u64)ktime_to_ns(ktime_get());
@@ -239,6 +261,11 @@ static long adreno_ioctl_read_calibrated_ts(struct kgsl_device_private *dev_priv
 
 	/* Done collecting timestamps. Re-enable irqs */
 	local_irq_restore(flags);
+
+	if (a6xx_ao) {
+		adreno_active_count_put(adreno_dev);
+		mutex_unlock(&device->mutex);
+	}
 
 	/* Calculate deviation in reads based on the MONOTONIC_RAW samples */
 	reads->deviation = samples[KGSL_CALIBRATED_TIME_DOMAIN_MONOTONIC_RAW] - start;
