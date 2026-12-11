@@ -14,7 +14,7 @@
 #include <linux/platform_device.h>
 #include <linux/ipc_logging.h>
 #include <linux/rpmsg.h>
-#include <linux/soc/qcom/pmic_glink.h>
+#include <linux/soc/qcom/qti_pmic_glink.h>
 #include <linux/power/bm_adsp_ulog.h>
 
 #include <linux/kthread.h>
