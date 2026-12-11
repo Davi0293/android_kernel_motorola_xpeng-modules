@@ -1133,6 +1133,46 @@ void sde_connector_helper_bridge_disable(struct drm_connector *connector)
 	c_conn->allow_bl_update = false;
 }
 
+/*
+ * xpeng: switch the backlight off at the start of a power-off commit, before the panel event
+ * (touch and fingerprint drivers) and before the video stream stops, and wait out the backlight
+ * IC's turn-off ramp. Android normally sets brightness 0 ~27 ms before the commit and this is
+ * a no-op. When it has not (seen after fingerprint unlocks, 6.6/port-notes/display/
+ * SCREENOFF-FLASH-6.6.md), the LCD showed its no-signal stripes fully lit for 1-2 frames:
+ * sde_connector_helper_bridge_disable() only switches the backlight off later in the commit,
+ * after the touch chip (same NT36672E) has been told to enter gesture mode.
+ */
+#define XPENG_BL_OFF_RAMP_US	10000	/* aw99703 0x09 OFF_TIM 0100 = 8 ms (turn-off-ramp in the DT) */
+
+void sde_connector_xpeng_bl_off_early(struct drm_connector *connector)
+{
+	struct sde_connector *c_conn;
+	struct dsi_display *display;
+	struct sde_kms *sde_kms;
+	u32 was;
+
+	if (!connector)
+		return;
+	c_conn = to_sde_connector(connector);
+	if (c_conn->connector_type != DRM_MODE_CONNECTOR_DSI || !c_conn->bl_device)
+		return;
+	sde_kms = sde_connector_get_kms(connector);
+	display = (struct dsi_display *) c_conn->display;
+	if (!sde_kms || sde_in_trusted_vm(sde_kms) || !display || !display->panel ||
+			display->poms_pending)
+		return;
+
+	was = display->panel->bl_config.bl_level;
+	c_conn->bl_device->props.power = FB_BLANK_POWERDOWN;
+	c_conn->bl_device->props.state |= BL_CORE_FBBLANK;
+	backlight_update_status(c_conn->bl_device);
+	SDE_EVT32(connector->base.id, was, 0xb10ff);
+	if (was) {
+		pr_info("xpeng: backlight still %u at screen-off, switched off before the panel\n", was);
+		usleep_range(XPENG_BL_OFF_RAMP_US, XPENG_BL_OFF_RAMP_US + 2000);
+	}
+}
+
 void sde_connector_helper_bridge_post_disable(struct drm_connector *connector)
 {
 	struct sde_connector *c_conn = NULL;

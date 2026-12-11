@@ -1321,6 +1321,9 @@ void sde_conn_timeline_status(struct drm_connector *conn);
  */
 void sde_connector_helper_bridge_disable(struct drm_connector *connector);
 
+/* xpeng: backlight off at the start of a power-off commit (sde_connector.c) */
+void sde_connector_xpeng_bl_off_early(struct drm_connector *connector);
+
 /**
  * sde_connector_helper_bridge_post_disable - helper function for drm bridge post disable
  * @connector: Pointer to DRM connector object

@@ -1044,6 +1044,11 @@ static void _sde_kms_drm_check_dpms(struct drm_atomic_state *old_state,
 			if ((old_mode == new_mode) && (old_fps != new_fps))
 				new_mode = DRM_PANEL_EVENT_FPS_CHANGE;
 
+			/* xpeng: backlight off before the panel event (sde_connector.c) */
+			if (is_pre_commit && new_mode == DRM_PANEL_EVENT_BLANK &&
+					old_mode != DRM_PANEL_EVENT_BLANK)
+				sde_connector_xpeng_bl_off_early(connector);
+
 			if (!c_conn->panel)
 				continue;
 
