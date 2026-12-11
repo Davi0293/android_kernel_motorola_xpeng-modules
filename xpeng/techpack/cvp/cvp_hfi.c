@@ -20,7 +20,7 @@
 #include <linux/workqueue.h>
 #include <linux/platform_device.h>
 #include <linux/soc/qcom/llcc-qcom.h>
-#include <linux/qcom_scm.h>
+#include <linux/firmware/qcom/qcom_scm.h>	/* xpeng 6.6 */
 #include <linux/soc/qcom/smem.h>
 #include <linux/dma-mapping.h>
 #include <linux/reset.h>
@@ -1698,7 +1698,7 @@ static int __get_qdss_iommu_virtual_addr(struct iris_hfi_device *dev,
 			rc = iommu_map(domain, iova,
 					qdss_addr_tbl[i].start,
 					qdss_addr_tbl[i].size,
-					IOMMU_READ | IOMMU_WRITE);
+					IOMMU_READ | IOMMU_WRITE, GFP_KERNEL);	/* xpeng 6.6: gfp arg */
 
 			if (rc) {
 				dprintk(CVP_ERR,
@@ -3511,8 +3511,11 @@ static int __init_bus(struct iris_hfi_device *device)
 		WARN(dev_get_drvdata(bus->dev), "%s's drvdata already set\n",
 				dev_name(bus->dev));
 		dev_set_drvdata(bus->dev, device);
-		bus->client = icc_get(&device->res->pdev->dev,
-				bus->master, bus->slave);
+		/*
+		 * xpeng 6.6: icc_get(dev, master_id, slave_id) is gone; the paths are listed by bus label on the
+		 * cvp node (interconnect-names "cvp-cnoc", "cvp-ddr": lahaina-xpeng66-camera.dtsi)
+		 */
+		bus->client = of_icc_get(&device->res->pdev->dev, bus->name);
 		if (IS_ERR_OR_NULL(bus->client)) {
 			rc = PTR_ERR(bus->client) ?: -EBADHANDLE;
 			dprintk(CVP_ERR, "Failed to register bus %s: %d\n",

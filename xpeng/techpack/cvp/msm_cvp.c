@@ -646,7 +646,7 @@ wait:
 exit:
 	dprintk(CVP_SYNX, "%s exit\n", current->comm);
 	cvp_put_inst(inst);
-	do_exit(rc);
+	return rc;	/* xpeng 6.6: was do_exit(rc), not exported to modules; returning from a kthread = kthread_exit(rc) */
 }
 
 static int msm_cvp_session_process_hfi_fence(struct msm_cvp_inst *inst,

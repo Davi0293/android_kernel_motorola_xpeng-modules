@@ -350,7 +350,7 @@ int msm_cvp_destroy(struct msm_cvp_inst *inst)
 	synx_uninitialize(inst->synx_session_id);
 
 	pr_info(CVP_DBG_TAG "Closed cvp instance: %pK session_id = %d\n",
-		"sess", inst, inst, inst->sess_id);
+		"sess", inst, inst->sess_id);
 	if (inst->cur_cmd_type)
 		dprintk(CVP_ERR, "deleted instance has pending cmd %d\n",
 				inst->cur_cmd_type);

@@ -9,6 +9,22 @@
 #include <soc/qcom/of_common.h>
 #include <soc/qcom/secure_buffer.h>
 #include "msm_cvp_dsp.h"
+
+/* xpeng 6.6: hyp_assign_phys() is gone from secure_buffer; the 5.10 implementation, on hyp_assign_table() */
+static int hyp_assign_phys(phys_addr_t addr, u64 size, u32 *source_vm_list, int source_nelems,
+			   int *dest_vmids, int *dest_perms, int dest_nelems)
+{
+	struct sg_table table;
+	int ret;
+
+	ret = sg_alloc_table(&table, 1, GFP_KERNEL);
+	if (ret)
+		return ret;
+	sg_set_page(table.sgl, phys_to_page(addr), size, 0);
+	ret = hyp_assign_table(&table, source_vm_list, source_nelems, dest_vmids, dest_perms, dest_nelems);
+	sg_free_table(&table);
+	return ret;
+}
 #include "msm_cvp_internal.h"
 
 struct cvp_dsp_apps gfa_cv;
@@ -845,7 +861,7 @@ wait_dsp:
 	goto wait_dsp;
 exit:
 	dprintk(CVP_DBG, "dsp thread exit\n");
-	do_exit(rc);
+	return rc;	/* xpeng 6.6: was do_exit(rc), not exported to modules; returning from a kthread = kthread_exit(rc) */
 }
 
 int cvp_dsp_device_init(void)

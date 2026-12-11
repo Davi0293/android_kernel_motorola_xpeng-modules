@@ -789,8 +789,8 @@ int cvp_read_platform_resources_from_dt(
 	res->register_base = kres ? kres->start : -1;
 	res->register_size = kres ? (kres->end + 1 - kres->start) : -1;
 
-	kres = platform_get_resource(pdev, IORESOURCE_IRQ, 0);
-	res->irq = kres ? kres->start : -1;
+	/* xpeng 6.6: OF no longer adds IRQ resources to platform devices (6.0): platform_get_irq() */
+	res->irq = platform_get_irq(pdev, 0);
 
 	rc = msm_cvp_load_fw_name(res);
 	dprintk(CVP_CORE, "EVA fw: %s found.\n", res->fw_name);
@@ -880,7 +880,7 @@ static int msm_cvp_setup_context_bank(struct msm_cvp_platform_resources *res,
 	}
 	cb->dev = dev;
 
-	bus = cb->dev->bus;
+	bus = (struct bus_type *)cb->dev->bus;	/* xpeng 6.6: dev->bus is const */
 	if (IS_ERR_OR_NULL(bus)) {
 		dprintk(CVP_ERR, "%s - failed to get bus type\n", __func__);
 		rc = PTR_ERR(bus) ?: -ENODEV;
