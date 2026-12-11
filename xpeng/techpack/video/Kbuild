@@ -1,5 +1,8 @@
 # xpeng 5.10: out-of-tree build of the LOS 5.4 lahaina msm_vidc (tools/build-video.sh)
-ccflags-y += -I$(src)/msm/vidc/ -I$(src)/include -I$(src)/include/uapi/vidc -I$(src)/include/uapi \
+# Source dir for -I/-include: $(src) is absolute with an absolute M= (tools/k66 builds), relative to the
+# kernel tree with LineageOS kernel.mk's relative M= (objects in the output tree, sources under $(srctree)).
+VIDC_SRC := $(if $(filter /%,$(src)),$(src),$(srctree)/$(src))
+ccflags-y += -I$(VIDC_SRC)/msm/vidc/ -I$(VIDC_SRC)/include -I$(VIDC_SRC)/include/uapi/vidc -I$(VIDC_SRC)/include/uapi \
 	-I$(srctree)/drivers/devfreq/ -DCONFIG_MSM_VIDC_V4L2=1
 
 msm-vidc-objs := msm/vidc/msm_v4l2_vidc.o \

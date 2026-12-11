@@ -1,8 +1,11 @@
 # Moto cci_intf (/dev/cci_intf, camera CCI access from user space) built against
 # the 5.4 camera driver in tools/camera (CAMERA_ROOT), as LOS 5.4 does.
+# Source dir for -I/-include: $(src) is absolute with an absolute M= (tools/k66 builds), relative to the
+# kernel tree with LineageOS kernel.mk's relative M= (objects in the output tree, sources under $(srctree)).
+CCI_INTF_SRC := $(if $(filter /%,$(src)),$(src),$(srctree)/$(src))
 obj-m += cci_intf.o
 CAM_DIRS := $(shell find $(CAMERA_ROOT)/drivers -name '*.h' -printf '%h\n' | sort -u)
 ccflags-y += $(addprefix -I,$(CAM_DIRS)) -I$(CAMERA_ROOT)/include \
-	-I$(CAMERA_ROOT)/include/uapi -I$(CAMERA_ROOT)/include/uapi/camera -I$(src)/include \
+	-I$(CAMERA_ROOT)/include/uapi -I$(CAMERA_ROOT)/include/uapi/camera -I$(CCI_INTF_SRC)/include \
 	-include $(CAMERA_ROOT)/config/lahainacameraconf.h
 KBUILD_EXTRA_SYMBOLS := $(CAMERA_ROOT)/Module.symvers

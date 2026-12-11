@@ -4,12 +4,15 @@ ifneq (, $(filter y, $(CONFIG_ARCH_PINEAPPLE) $(CONFIG_ARCH_SUN) $(CONFIG_ARCH_P
 ccflags-y	+= -DCONFIG_RMNET_LA_PLATFORM
 endif
 
+# Source dir for -I/-include: $(src) is absolute with an absolute M= (tools/k66 builds), relative to the
+# kernel tree with LineageOS kernel.mk's relative M= (objects in the output tree, sources under $(srctree)).
+RMNET_SRC := $(if $(filter /%,$(src)),$(src),$(srctree)/$(src))
 ccflags-y += \
-	-DRMNET_TRACE_INCLUDE_PATH=$(src) \
-	-I$(src)/../../dataipa/drivers/platform/msm/include \
-	-I$(src)/../../dataipa/drivers/platform/msm/include/uapi \
-	-I$(src)/../../datarmnet-ext/mem \
-	-include $(src)/../../dataipa/config/dataipa_lahaina.h
+	-DRMNET_TRACE_INCLUDE_PATH=$(RMNET_SRC) \
+	-I$(RMNET_SRC)/../../dataipa/drivers/platform/msm/include \
+	-I$(RMNET_SRC)/../../dataipa/drivers/platform/msm/include/uapi \
+	-I$(RMNET_SRC)/../../datarmnet-ext/mem \
+	-include $(RMNET_SRC)/../../dataipa/config/dataipa_lahaina.h
 
 obj-m += rmnet_core.o
 

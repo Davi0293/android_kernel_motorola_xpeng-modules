@@ -1,6 +1,9 @@
 # add -Wall to try to catch everything we can.
 EXTRA_CFLAGS += -Wall
 # xpeng 6.6: header carried in the module dir (no motorola/ tree in the 6.6 modules repo)
-EXTRA_CFLAGS += -I$(src)/include
+# Source dir for -I/-include: $(src) is absolute with an absolute M= (tools/k66 builds), relative to the
+# kernel tree with LineageOS kernel.mk's relative M= (objects in the output tree, sources under $(srctree)).
+MMI_SYS_TEMP_SRC := $(if $(filter /%,$(src)),$(src),$(srctree)/$(src))
+EXTRA_CFLAGS += -I$(MMI_SYS_TEMP_SRC)/include
 
 obj-m += mmi_sys_temp.o
