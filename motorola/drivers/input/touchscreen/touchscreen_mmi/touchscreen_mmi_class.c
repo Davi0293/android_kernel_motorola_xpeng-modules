@@ -1266,7 +1266,7 @@ static int __init touchscreens_init(void)
 		pr_info("touchscreen_class: moto touchscreen already exist!\n");
 		return 0;
 	}
-	touchscreens_class = class_create(THIS_MODULE, "touchscreen");
+	touchscreens_class = class_create("touchscreen");
 	if (IS_ERR(touchscreens_class)) {
 		error = PTR_ERR(touchscreens_class);
 		touchscreens_class = NULL;
