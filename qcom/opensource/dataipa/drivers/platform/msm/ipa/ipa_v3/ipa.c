@@ -7190,11 +7190,19 @@ static void ipa_dec_clients_disable_clks_on_wq(struct work_struct *work)
 	__ipa3_dec_client_disable_clks();
 }
 
+/*
+ * xpeng (5.10 fix): gsi_isr() fired with IPA unclocked and masked the GSI IRQ.
+ * QTI clocked IPA here to save registers and asserted. Downlink data arriving
+ * while the AP suspends makes this happen at resume, so service it instead:
+ * hold a clock vote while the GSI IRQ is unmasked and handled.
+ */
 static void ipa_inc_clients_enable_clks_on_wq(struct work_struct *work)
 {
-	ipa3_enable_clks();
-	IPAERR("unexpected clk access, clock on IPA to save reg");
-	ipa_assert();
+	IPA_ACTIVE_CLIENTS_INC_SPECIAL("GSI_UNCLOCKED_IRQ");
+	IPAERR_RL("GSI IRQ with IPA unclocked (pending type 0x%x), servicing\n",
+		gsi_pending_irq_type());
+	gsi_unmask_unclocked_irq();
+	IPA_ACTIVE_CLIENTS_DEC_SPECIAL("GSI_UNCLOCKED_IRQ");
 }
 
 /**

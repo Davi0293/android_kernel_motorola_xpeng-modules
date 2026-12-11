@@ -2151,6 +2151,14 @@ int gsi_read_wdi3_channel_scratch2_reg(unsigned long chan_hdl,
  */
 int gsi_pending_irq_type(void);
 
+/*
+ * gsi_unmask_unclocked_irq - xpeng: unmask the GSI IRQ masked by gsi_isr()
+ * when it fired with IPA unclocked. Call with an IPA clock vote held.
+ *
+ * This function can sleep
+ */
+void gsi_unmask_unclocked_irq(void);
+
 /**
  * gsi_update_mhi_channel_scratch - MHI Peripheral should call this
  * function to update the scratch area of the channel context. Updating

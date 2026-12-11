@@ -1113,11 +1113,19 @@ static irqreturn_t gsi_isr(int irq, void *ctxt)
 			gsi_ctx->per.rel_clk_cb(gsi_ctx->per.user_data);
 		}
 	} else if (!gsi_ctx->per.clk_status_cb()) {
-	/* we only want to capture the gsi isr storm here */
-		if (atomic_read(&gsi_ctx->num_unclock_irq) ==
-			GSI_IRQ_STORM_THR)
-			gsi_ctx->per.enable_clk_bug_on();
+		/*
+		 * xpeng (5.10 fix): the GSI IRQ is level-high and cannot be
+		 * cleared while IPA is unclocked. QTI let it storm
+		 * GSI_IRQ_STORM_THR times and then had IPA clock on and assert.
+		 * Downlink data arriving while the AP suspends leaves it asserted
+		 * at resume: the storm kept the CPU running resume in this handler
+		 * and the SoC hung. Mask it and have IPA clocked instead;
+		 * gsi_unmask_unclocked_irq() unmasks it with the clock on, so the
+		 * pending IRQ is serviced normally.
+		 */
+		disable_irq_nosync(irq);
 		atomic_inc(&gsi_ctx->num_unclock_irq);
+		gsi_ctx->per.enable_clk_bug_on();
 		return IRQ_HANDLED;
 	} else {
 		atomic_set(&gsi_ctx->num_unclock_irq, 0);
@@ -3443,6 +3451,21 @@ int gsi_pending_irq_type(void)
 	return gsihal_read_reg_n(GSI_EE_n_CNTXT_TYPE_IRQ, ee);
 }
 EXPORT_SYMBOL(gsi_pending_irq_type);
+
+/*
+ * xpeng: unmask the GSI IRQ that gsi_isr() masked because it fired with IPA
+ * unclocked. The caller holds an IPA clock vote; a still-pending (level) IRQ
+ * fires now and is serviced before this returns.
+ */
+void gsi_unmask_unclocked_irq(void)
+{
+	if (!atomic_xchg(&gsi_ctx->num_unclock_irq, 0))
+		return;
+	enable_irq(gsi_ctx->per.irq);
+	usleep_range(1000, 2000);
+	synchronize_irq(gsi_ctx->per.irq);
+}
+EXPORT_SYMBOL(gsi_unmask_unclocked_irq);
 
 int gsi_start_channel(unsigned long chan_hdl)
 {

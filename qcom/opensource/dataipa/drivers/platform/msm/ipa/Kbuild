@@ -1,8 +1,8 @@
 # SPDX-License-Identifier: GPL-2.0-only
 
 ccflags-y += \
-	-DIPA_TRACE_INCLUDE_PATH=$(srctree)/$(src)/ipa_v3 \
-	-DRNDIS_TRACE_INCLUDE_PATH=$(srctree)/$(src)/ipa_clients \
+	-DIPA_TRACE_INCLUDE_PATH=$(DATAIPADRVTOP)/ipa/ipa_v3 \
+	-DRNDIS_TRACE_INCLUDE_PATH=$(DATAIPADRVTOP)/ipa/ipa_clients \
 	-I$(srctree)/$(src)/../../../../../datarmnet-ext/mem
 
 ipam-y += \

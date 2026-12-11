@@ -2,17 +2,10 @@
 DATAIPADRVTOP = $(srctree)/$(src)
 
 #MSMs - GKI
+# xpeng 6.6: lahaina built out of tree as a vendor dlkm (the old branch pointed at in-kernel techpack paths)
 ifeq ($(CONFIG_ARCH_LAHAINA), y)
-LINUXINCLUDE    += -include $(srctree)/techpack/dataipa/config/dataipa.h
-ifeq ($(CONFIG_QGKI),y)
-include $(srctree)/techpack/dataipa/config/dataipa_QGKI.conf
-ifeq ($(CONFIG_LOCALVERSION), "-qgki-debug")
-include $(srctree)/techpack/dataipa/config/dataipa_debug.conf
-LINUXINCLUDE    += -include $(srctree)/techpack/dataipa/config/dataipa_debug.h
-endif
-else
-include $(srctree)/techpack/dataipa/config/dataipa_GKI.conf
-endif
+LINUXINCLUDE    += -include $(DATAIPADRVTOP)/../../../config/dataipa_lahaina.h
+include $(DATAIPADRVTOP)/../../../config/dataipa_lahaina.conf
 endif
 
 #MSM - Vendor SI
