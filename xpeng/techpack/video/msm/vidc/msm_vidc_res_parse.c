@@ -4,7 +4,7 @@
  */
 
 #include <linux/iommu.h>
-#include <linux/dma-iommu.h>
+/* xpeng 6.6: no dma-iommu.h / best-fit IOVA hook */
 #include <linux/of.h>
 #include <linux/sort.h>
 #include "msm_vidc_debug.h"
@@ -895,8 +895,8 @@ int read_platform_resources_from_dt(
 	res->register_base = kres ? kres->start : -1;
 	res->register_size = kres ? (kres->end + 1 - kres->start) : -1;
 
-	kres = platform_get_resource(pdev, IORESOURCE_IRQ, 0);
-	res->irq = kres ? kres->start : -1;
+	/* xpeng 6.6: OF no longer adds IRQ resources to platform devices (6.0): platform_get_irq() */
+	res->irq = platform_get_irq(pdev, 0);
 
 	rc = msm_vidc_load_fw_name(res);
 	if (rc)
@@ -998,7 +998,7 @@ static int msm_vidc_setup_context_bank(struct msm_vidc_platform_resources *res,
 	}
 	cb->dev = dev;
 
-	bus = cb->dev->bus;
+	bus = (struct bus_type *)cb->dev->bus;	/* xpeng 6.6: dev->bus is const */
 	if (IS_ERR_OR_NULL(bus)) {
 		d_vpr_e("%s: failed to get bus type\n", __func__);
 		rc = PTR_ERR(bus) ? PTR_ERR(bus) : -ENODEV;
@@ -1006,12 +1006,18 @@ static int msm_vidc_setup_context_bank(struct msm_vidc_platform_resources *res,
 	}
 
 	 cb->domain = iommu_get_domain_for_dev(cb->dev);
+	/* xpeng 6.6: a failed default domain leaves NULL; fail the probe, not BUG in iommu_set_fault_handler */
+	if (!cb->domain) {
+		d_vpr_e("%s: %s has no iommu domain\n", __func__, dev_name(cb->dev));
+		rc = -ENODEV;
+		goto remove_cb;
+	}
 
 	 /*
 	  * When memory is fragmented, below configuration increases the
 	  * possibility to get a mapping for buffer in the configured CB.
 	  */
-	iommu_dma_enable_best_fit_algo(cb->dev);
+	/* xpeng 6.6: iommu_dma_enable_best_fit_algo() gone (allocator hint only) */
 
 	 /*
 	 * configure device segment size and segment boundary to ensure

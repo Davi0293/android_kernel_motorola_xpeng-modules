@@ -3,7 +3,7 @@
  * Copyright (c) 2012-2021, The Linux Foundation. All rights reserved.
  */
 
-#include <soc/qcom/subsystem_restart.h>
+/* xpeng 6.6: no subsystem_restart.h (PIL/SSR gone; firmware loaded in hfi_common.c) */
 #include "msm_vidc_common.h"
 #include "vidc_hfi_api.h"
 #include "vidc_hfi.h"
@@ -2209,7 +2209,8 @@ static void handle_sys_error(enum hal_command_response cmd, void *data)
 	int rc = 0;
 	bool panic = false;
 
-	subsystem_crashed("venus");
+	/* xpeng 6.6: no SSR framework (subsystem_crashed): the driver recovers the core itself below */
+	d_vpr_e("venus: SYS_ERROR\n");
 	if (!response) {
 		d_vpr_e("Failed to get valid response for sys error\n");
 		return;

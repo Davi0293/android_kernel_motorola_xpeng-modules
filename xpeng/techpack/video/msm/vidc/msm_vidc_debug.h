@@ -13,7 +13,7 @@
 #include <linux/types.h>
 #include <linux/time.h>
 #include <linux/interrupt.h>
-#include <soc/qcom/subsystem_restart.h>
+/* xpeng 6.6: no subsystem_restart.h (PIL/SSR gone; firmware loaded in hfi_common.c) */
 #include "msm_vidc_internal.h"
 
 // void disable_irq_nosync(unsigned int irq);
