@@ -572,9 +572,10 @@ static int vreg_enable(struct vreg_data *vreg)
 	pr_debug("%s: vreg_en for : %s\n", __func__, vreg->name);
 
 	if (!vreg->is_enabled) {
-		if (vreg_configure(vreg, false) < 0) {
+		/* xpeng: M6 returned 0 here, leaving the rail off unnoticed */
+		rc = vreg_configure(vreg, false);
+		if (rc < 0)
 			return rc;
-		}
 		rc = regulator_enable(vreg->reg);
 		if (rc < 0) {
 			pr_err("%s: regulator_enable(%s) failed. rc=%d\n",
@@ -2080,6 +2081,12 @@ int power_enable (enum SubSystem SubSystemType)
 		ret = power_regulators(PLATFORM_CORE, POWER_ENABLE);
 		if (SubSystemType == BLUETOOTH) {
 			ret = power_regulators(BT_CORE, POWER_ENABLE);
+			/* xpeng: M6 moved to BT_ON even on failure; the next
+			 * enable then said "already Voted-On" with BT dead */
+			if (ret < 0) {
+				power_regulators(PLATFORM_CORE, POWER_DISABLE);
+				break;
+			}
 			update_pwr_state(BT_ON);
 		} else {
 			ret = power_regulators(UWB_CORE, POWER_ENABLE);
@@ -2905,6 +2912,13 @@ static long bt_ioctl(struct file *file, unsigned int cmd, unsigned long arg)
 	case BT_CMD_PWR_CTRL:
 	case UWB_CMD_PWR_CTRL: {
 		ret = btpower_handle_client_request(cmd, (int)arg);
+		/*
+		 * xpeng: btpower_on() returns the new power state (BT_ON = 1)
+		 * on success; the 5.4 vendor BT HAL (and 5.4/5.10 btpower)
+		 * expect 0. Errors stay negative.
+		 */
+		if (ret > 0)
+			ret = 0;
 		break;
 	}
 	case BT_CMD_FMD_OPERATION: {
