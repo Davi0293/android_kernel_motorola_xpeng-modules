@@ -33,6 +33,7 @@
 #include <linux/workqueue.h>
 #include <linux/acpi.h>
 #include <linux/gpio/consumer.h>
+#include <linux/dma-mapping.h>
 #include <net/nfc/nci.h>
 #include <linux/clk.h>
 #else
@@ -460,6 +461,44 @@ static void st21nfc_power_stats_filter(struct st21nfc_device *st21nfc_dev,
 }
 #endif
 
+/*
+ * xpeng 6.6 (lahaina): i2c-msm-geni moves messages > 32 bytes with SE DMA through an
+ * i2c_get_dma_safe_msg_buf() kzalloc(len) bounce. The lahaina QUP wrappers are
+ * non-coherent fastmap devices, and since 6.5 (DMA_BOUNCE_UNALIGNED_KMALLOC) a
+ * DMA_FROM_DEVICE map of a kmalloc length that is not cache-line sized needs a swiotlb
+ * bounce, which fastmap refuses ("Fastmap does not support bounce buffers"): NCI payload
+ * reads of 33..96 / 129..192 bytes would fail. Same test as dma_kmalloc_size_aligned();
+ * when it fails, read the rest of the frame in FIFO-sized (<= 32 bytes) I2C reads: the
+ * ST21NFC streams a frame over several reads (the HAL already reads header and payload
+ * separately). Writes are unaffected (DMA_TO_DEVICE never bounces).
+ */
+#define ST21NFC_I2C_FIFO_MAX 32
+
+static bool st21nfc_i2c_dma_safe(size_t len)
+{
+	return len <= ST21NFC_I2C_FIFO_MAX || len >= 2 * ARCH_DMA_MINALIGN ||
+	       IS_ALIGNED(kmalloc_size_roundup(len), dma_get_cache_alignment());
+}
+
+static int st21nfc_i2c_recv(const struct i2c_client *client, char *buf, int count)
+{
+	int done = 0, n, ret;
+
+	if (st21nfc_i2c_dma_safe(count))
+		return i2c_master_recv(client, buf, count);
+
+	while (done < count) {
+		n = min(count - done, ST21NFC_I2C_FIFO_MAX);
+		ret = i2c_master_recv(client, buf + done, n);
+		if (ret < 0)
+			return ret;
+		if (ret != n)
+			return -EIO;
+		done += n;
+	}
+	return count;
+}
+
 static ssize_t st21nfc_dev_read(struct file *filp, char __user *buf,
 				size_t count, loff_t *offset)
 {
@@ -493,7 +532,7 @@ static ssize_t st21nfc_dev_read(struct file *filp, char __user *buf,
 	mutex_lock(&st21nfc_dev->read_mutex);
 
 	/* Read data */
-	ret = i2c_master_recv(st21nfc_dev->client, st21nfc_dev->buffer, count);
+	ret = st21nfc_i2c_recv(st21nfc_dev->client, st21nfc_dev->buffer, count);
 #ifdef ST54J_PWRSTATS
 	if (ret < 0) {
 		pr_err("%s: i2c_master_recv returned %d\n", __func__, ret);
@@ -510,7 +549,7 @@ static ssize_t st21nfc_dev_read(struct file *filp, char __user *buf,
 		if (idle > 0 && idle < HEADER_LENGTH) {
 			memmove(st21nfc_dev->buffer, st21nfc_dev->buffer + idle,
 				ret - idle);
-			ret = i2c_master_recv(st21nfc_dev->client,
+			ret = st21nfc_i2c_recv(st21nfc_dev->client,
 					      st21nfc_dev->buffer + ret - idle,
 					      idle);
 			if (ret < 0) {
