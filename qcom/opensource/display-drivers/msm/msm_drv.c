@@ -2332,3 +2332,9 @@ module_exit(msm_drm_unregister);
 MODULE_AUTHOR("Rob Clark <robdclark@gmail.com");
 MODULE_DESCRIPTION("MSM DRM Driver");
 MODULE_LICENSE("GPL");
+/*
+ * xpeng (lahaina): the panel's supplies, the QUP GPI DMA, its I2C controller and the AW99703 backlight on QUP SE13
+ * must be up before msm_drm probes; vendor_modprobe.sh loads modules.load in parallel and only symbol dependencies
+ * order it. depmod turns this into the modules.softdep line the 6.6 port appended by hand.
+ */
+MODULE_SOFTDEP("pre: qti-fixed-regulator msm_gpi i2c-msm-geni leds_aw99703");
