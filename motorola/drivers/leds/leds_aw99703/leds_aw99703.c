@@ -697,12 +697,11 @@ static struct attribute_group aw99703_attribute_group = {
 	.attrs = aw99703_attributes
 };
 
-static int aw99703_probe(struct i2c_client *client,
-			const struct i2c_device_id *id)
+static int aw99703_probe(struct i2c_client *client)
 {
 	struct aw99703_data *drvdata;
 #ifdef KERNEL_ABOVE_4_14
-	struct backlight_device *bl_dev;
+	struct backlight_device *bl_dev __maybe_unused;
 	struct backlight_properties props;
 #endif
 	int err = 0;
@@ -787,14 +786,13 @@ err_out:
 	return err;
 }
 
-static int aw99703_remove(struct i2c_client *client)
+static void aw99703_remove(struct i2c_client *client)
 {
 	struct aw99703_data *drvdata = i2c_get_clientdata(client);
 
 	led_classdev_unregister(&drvdata->led_dev);
 
 	kfree(drvdata);
-	return 0;
 }
 
 static const struct i2c_device_id aw99703_id[] = {
