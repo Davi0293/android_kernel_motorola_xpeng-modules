@@ -1,0 +1,2 @@
+obj-m += wl2866d.o
+wl2866d-objs += wl2866d-regulator.o
