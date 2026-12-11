@@ -389,12 +389,23 @@ static const struct i2c_device_id wl2866d_i2c_id[] = {
 };
 MODULE_DEVICE_TABLE(i2c, wl2866d_i2c_id);
 
+/* xpeng 6.6: i2c probe takes no id (6.3), remove returns void (6.1) */
+static int xpeng_wl2866d_i2c_probe(struct i2c_client *client)
+{
+	return wl2866d_i2c_probe(client, i2c_client_get_device_id(client));
+}
+
+static void xpeng_wl2866d_i2c_remove(struct i2c_client *client)
+{
+	wl2866d_i2c_remove(client);
+}
+
 static struct i2c_driver wl2866d_regulator_driver = {
 	.driver = {
 		.name = "wl2866d-regulator",
 	},
-	.probe = wl2866d_i2c_probe,
-	.remove = wl2866d_i2c_remove,
+	.probe = xpeng_wl2866d_i2c_probe,
+	.remove = xpeng_wl2866d_i2c_remove,
 	.shutdown = wl2866d_i2c_shutdown,
 	.id_table = wl2866d_i2c_id,
 };
