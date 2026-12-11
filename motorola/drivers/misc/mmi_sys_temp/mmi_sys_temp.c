@@ -224,7 +224,7 @@ static struct miscdevice mmi_sys_temp_misc = {
 static int mmi_sys_temp_get(struct thermal_zone_device *thermal,
 			    int *temp)
 {
-	struct mmi_sys_temp_sensor *sensor = thermal->devdata;
+	struct mmi_sys_temp_sensor *sensor = thermal_zone_device_priv(thermal);
 
 	if (!sensor)
 		return -EINVAL;
@@ -350,11 +350,10 @@ static int mmi_sys_temp_probe(struct platform_device *pdev)
 
 		sys_temp_dev->sensor[i].temp = DEFAULT_TEMPERATURE;
 		sys_temp_dev->sensor[i].tz_dev =
-		   thermal_zone_device_register(sys_temp_dev->sensor[i].name,
-						0, 0,
+		   thermal_tripless_zone_device_register(sys_temp_dev->sensor[i].name,
 						&sys_temp_dev->sensor[i],
 						&mmi_sys_temp_ops,
-						NULL, 0, 0);
+						NULL);	/* xpeng 6.6: no thermal_zone_device_register() */
 		if (IS_ERR(sys_temp_dev->sensor[i].tz_dev)) {
 			dev_err(&pdev->dev,
 				"thermal_zone_device_register() failed.\n");

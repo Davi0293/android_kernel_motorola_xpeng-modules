@@ -1,5 +1,6 @@
 # add -Wall to try to catch everything we can.
 EXTRA_CFLAGS += -Wall
-EXTRA_CFLAGS += -I$(KERNEL_SRC)/../sm8475-modules/motorola/include
+# xpeng 6.6: header carried in the module dir (no motorola/ tree in the 6.6 modules repo)
+EXTRA_CFLAGS += -I$(src)/include
 
 obj-m += mmi_sys_temp.o
