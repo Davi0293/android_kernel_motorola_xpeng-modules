@@ -682,8 +682,13 @@ int msm_gem_dumb_create(struct drm_file *file, struct drm_device *dev,
 {
 	args->pitch = align_pitch(args->width, args->bpp);
 	args->size  = PAGE_ALIGN(args->pitch * args->height);
+	/*
+	 * xpeng (as 5.10): write-combined as 5.4 and upstream. A cached dumb buffer is scanned out
+	 * with whatever is still in the CPU cache (nothing syncs it before scanout; generic DRM
+	 * clients like recovery's minui and the charger UI do no cache maintenance): black dots.
+	 */
 	return msm_gem_new_handle(dev, file, args->size,
-			MSM_BO_SCANOUT | MSM_BO_CACHED, &args->handle, "dumb");
+			MSM_BO_SCANOUT | MSM_BO_WC, &args->handle, "dumb");
 }
 
 int msm_gem_dumb_map_offset(struct drm_file *file, struct drm_device *dev,
@@ -763,8 +768,14 @@ static void *get_vaddr(struct drm_gem_object *obj, unsigned madv)
 			msm_obj->vaddr = dma_buf_vmap(obj->import_attach->dmabuf);
 #endif
 		} else {
+			/*
+			 * xpeng: as on 5.4, map uncached/WC objects write-combine;
+			 * device DMA here (e.g. the DSI command buffer) does not
+			 * snoop CPU caches.
+			 */
 			msm_obj->vaddr = vmap(pages, obj->size >> PAGE_SHIFT,
-				VM_MAP, PAGE_KERNEL);
+				VM_MAP, (msm_obj->flags & (MSM_BO_WC | MSM_BO_UNCACHED)) ?
+				pgprot_writecombine(PAGE_KERNEL) : PAGE_KERNEL);
 		}
 
 		if (msm_obj->vaddr == NULL) {

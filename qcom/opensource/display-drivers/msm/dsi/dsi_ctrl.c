@@ -1539,6 +1539,9 @@ static int dsi_message_tx(struct dsi_ctrl *dsi_ctrl, struct dsi_cmd_desc *cmd_de
 
 		dsi_ctrl->cmd_len = msg->tx_len;
 		memcpy(dsi_ctrl->vaddr, msg->tx_buf, msg->tx_len);
+		/* xpeng: clean after the CPU write, before the DMA fetch */
+		wmb();
+		msm_gem_sync(dsi_ctrl->tx_cmd_buf);
 		DSI_CTRL_DEBUG(dsi_ctrl,
 				"non-embedded mode , size of command =%zd\n",
 					msg->tx_len);
@@ -1593,6 +1596,8 @@ static int dsi_message_tx(struct dsi_ctrl *dsi_ctrl, struct dsi_cmd_desc *cmd_de
 			cmdbuf[dsi_ctrl->cmd_len + cnt] = buffer[cnt];
 
 		dsi_ctrl->cmd_len += length;
+		/* xpeng: clean after the CPU writes, before the DMA fetch */
+		wmb();
 		msm_gem_sync(dsi_ctrl->tx_cmd_buf);
 
 		if (*flags & DSI_CTRL_CMD_LAST_COMMAND) {

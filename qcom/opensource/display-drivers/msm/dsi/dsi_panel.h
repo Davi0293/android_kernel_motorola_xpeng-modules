@@ -54,6 +54,7 @@ enum dsi_backlight_type {
 	DSI_BACKLIGHT_WLED,
 	DSI_BACKLIGHT_DCS,
 	DSI_BACKLIGHT_EXTERNAL,
+	DSI_BACKLIGHT_I2C,	/* xpeng/Moto: external I2C IC (aw99703), BACKLIGHT_PLATFORM device */
 	DSI_BACKLIGHT_UNKNOWN,
 	DSI_BACKLIGHT_MAX,
 };
@@ -151,6 +152,7 @@ struct dsi_backlight_config {
 	/* WLED params */
 	struct led_trigger *wled;
 	struct backlight_device *raw_bd;
+	struct backlight_device *i2c_bd;	/* xpeng: DSI_BACKLIGHT_I2C */
 
 	/* DCS params */
 	bool lp_mode;
@@ -212,7 +214,18 @@ struct dsi_panel_ops {
 	int (*trigger_esd_attack)(struct dsi_panel *panel);
 };
 
+/* xpeng (5.10 Moto port): TDDI touch state, set by the touch driver (nova) before panel power-off */
+enum touch_state {
+	TOUCH_DEEP_SLEEP_STATE = 0,
+	TOUCH_LOW_POWER_STATE,
+};
+int touch_set_state(int state, int panel_idx);
+
 struct dsi_panel {
+	/* xpeng: TDDI touch keeps panel power in gesture mode (qcom,tp_state_check_enable) */
+	enum touch_state tp_state;
+	bool tp_state_check_enable;
+	bool tp_state_need_reset;
 	const char *name;
 	const char *type;
 	struct device_node *panel_of_node;

@@ -352,9 +352,47 @@ static int dsi_panel_set_pinctrl_state(struct dsi_panel *panel, bool enable)
 }
 
 
+/*
+ * xpeng (5.10 Moto port): TDDI panels share power with the touch controller. When the touch
+ * driver (nova_0flash_mmi) is in low-power gesture mode (double tap to wake) it calls
+ * touch_set_state(TOUCH_LOW_POWER_STATE) before screen-off, and the panel keeps its power
+ * (qcom,tp_state_check_enable). Index 0 = primary panel (xpeng has one).
+ */
+#define XPENG_TOUCH_PANELS 2
+static int xpeng_touch_state[XPENG_TOUCH_PANELS];
+
+int touch_set_state(int state, int panel_idx)
+{
+	if (panel_idx < 0 || panel_idx >= XPENG_TOUCH_PANELS)
+		return -EINVAL;
+	WRITE_ONCE(xpeng_touch_state[panel_idx], state);
+	return 0;
+}
+EXPORT_SYMBOL_GPL(touch_set_state);
+
+static bool panel_power_is_alway_on(struct dsi_panel *panel)
+{
+	int idx = (panel->type && !strcmp(panel->type, "secondary")) ? 1 : 0;
+
+	panel->tp_state = READ_ONCE(xpeng_touch_state[idx]);
+	return panel->tp_state != TOUCH_DEEP_SLEEP_STATE;
+}
+
 static int dsi_panel_power_on(struct dsi_panel *panel)
 {
 	int rc = 0;
+
+	if (panel->tp_state_check_enable && panel->tp_state) {
+		if (panel->tp_state_need_reset) {
+			DSI_INFO("[%s] power kept on (touch gesture mode), reset only\n", panel->name);
+			rc = dsi_panel_reset(panel);
+			if (rc)
+				DSI_ERR("[%s] failed to reset panel, rc=%d\n", panel->name, rc);
+		} else {
+			DSI_INFO("[%s] power kept on (touch gesture mode)\n", panel->name);
+		}
+		goto exit;
+	}
 
 	rc = dsi_pwr_enable_regulator(&panel->power_info, true);
 	if (rc) {
@@ -396,6 +434,11 @@ exit:
 static int dsi_panel_power_off(struct dsi_panel *panel)
 {
 	int rc = 0;
+
+	if (panel->tp_state_check_enable && panel_power_is_alway_on(panel)) {
+		DSI_INFO("[%s] power kept on (touch gesture mode)\n", panel->name);
+		return 0;
+	}
 
 	if (gpio_is_valid(panel->reset_config.disp_en_gpio))
 		gpio_set_value(panel->reset_config.disp_en_gpio, 0);
@@ -652,6 +695,13 @@ int dsi_panel_set_backlight(struct dsi_panel *panel, u32 bl_lvl)
 	case DSI_BACKLIGHT_PWM:
 		rc = dsi_panel_update_pwm_backlight(panel, bl_lvl);
 		break;
+	case DSI_BACKLIGHT_I2C:
+		/* xpeng (5.10 Moto port): the IC driver registers a BACKLIGHT_PLATFORM device */
+		if (!bl->i2c_bd)
+			bl->i2c_bd = backlight_device_get_by_type(BACKLIGHT_PLATFORM);
+		if (bl->i2c_bd)
+			rc = backlight_device_set_brightness(bl->i2c_bd, bl_lvl);
+		break;
 	default:
 		DSI_ERR("Backlight type(%d) not supported\n", bl->type);
 		rc = -ENOTSUPP;
@@ -673,6 +723,10 @@ static u32 dsi_panel_get_brightness(struct dsi_backlight_config *bl)
 		/* Try to query the backlight level from the backlight device */
 		if (bd->ops && bd->ops->get_brightness)
 			cur_bl_level = bd->ops->get_brightness(bd);
+		break;
+	case DSI_BACKLIGHT_I2C:
+		if (bl->i2c_bd && bl->i2c_bd->ops && bl->i2c_bd->ops->get_brightness)
+			cur_bl_level = bl->i2c_bd->ops->get_brightness(bl->i2c_bd);
 		break;
 	case DSI_BACKLIGHT_DCS:
 	case DSI_BACKLIGHT_EXTERNAL:
@@ -743,6 +797,9 @@ static int dsi_panel_bl_register(struct dsi_panel *panel)
 	case DSI_BACKLIGHT_PWM:
 		rc = dsi_panel_pwm_register(panel);
 		break;
+	case DSI_BACKLIGHT_I2C:
+		bl->i2c_bd = backlight_device_get_by_type(BACKLIGHT_PLATFORM);
+		break;
 	default:
 		DSI_ERR("Backlight type(%d) not supported\n", bl->type);
 		rc = -ENOTSUPP;
@@ -769,6 +826,9 @@ static int dsi_panel_bl_unregister(struct dsi_panel *panel)
 	case DSI_BACKLIGHT_EXTERNAL:
 		break;
 	case DSI_BACKLIGHT_PWM:
+		break;
+	case DSI_BACKLIGHT_I2C:
+		bl->i2c_bd = NULL;
 		break;
 	default:
 		DSI_ERR("Backlight type(%d) not supported\n", bl->type);
@@ -2218,6 +2278,9 @@ static int dsi_panel_parse_misc_features(struct dsi_panel *panel)
 
 	panel->reset_gpio_always_on = utils->read_bool(utils->data,
 			"qcom,platform-reset-gpio-always-on");
+	/* xpeng (5.10 Moto port): TDDI touch keeps panel power in gesture mode */
+	panel->tp_state_check_enable = utils->read_bool(utils->data, "qcom,tp_state_check_enable");
+	panel->tp_state_need_reset = utils->read_bool(utils->data, "qcom,tp_state_need_reset");
 
 	panel->spr_info.enable = false;
 	panel->spr_info.pack_type = MSM_DISPLAY_SPR_TYPE_MAX;
@@ -2520,6 +2583,8 @@ static int dsi_panel_parse_bl_config(struct dsi_panel *panel)
 		panel->bl_config.type = DSI_BACKLIGHT_DCS;
 	} else if (!strcmp(bl_type, "bl_ctrl_external")) {
 		panel->bl_config.type = DSI_BACKLIGHT_EXTERNAL;
+	} else if (!strcmp(bl_type, "bl_ctrl_i2c")) {
+		panel->bl_config.type = DSI_BACKLIGHT_I2C;
 	} else {
 		DSI_DEBUG("[%s] bl-pmic-control-type unknown-%s\n",
 			 panel->name, bl_type);

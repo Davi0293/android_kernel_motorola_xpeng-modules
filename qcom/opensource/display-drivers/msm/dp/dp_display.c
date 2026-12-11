@@ -2134,7 +2134,7 @@ static int dp_init_sub_modules(struct dp_display_private *dp)
 		rc = PTR_ERR(dp->pll);
 		DP_ERR("failed to initialize pll, rc = %d\n", rc);
 		dp->pll = NULL;
-		goto error_pll;
+		goto error_aux_reg;
 	}
 
 	dp->power = dp_power_get(dp->parser, dp->pll);
@@ -2278,6 +2278,13 @@ error_link:
 	dp_power_put(dp->power);
 error_power:
 	dp_pll_put(dp->pll);
+error_aux_reg:
+	/*
+	 * xpeng (as 5.10): undo drm_aux_register(). Without it the DDC i2c adapter stays
+	 * registered on the freed aux, and the next reboot dies in device_shutdown()
+	 * (list_del corruption) after a DP init failure.
+	 */
+	dp->aux->drm_aux_deregister(dp->aux);
 error_pll:
 	dp_aux_put(dp->aux);
 error_aux:

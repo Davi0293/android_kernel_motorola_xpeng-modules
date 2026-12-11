@@ -5973,6 +5973,57 @@ static void dsi_display_firmware_display(const struct firmware *fw,
 	DSI_DEBUG("success\n");
 }
 
+/*
+ * xpeng 6.6: LineageOS LiveDisplay (vendor.lineage.livedisplay-service.sysfs) aborts unless
+ * it can open soc:qcom,dsi-display-primary/{hbm,acl,cabc,dc}; system_server then waits for
+ * its declared AIDL service forever (no boot_completed). On 5.10 these came from Moto's
+ * sde_motUtil.c panel-feature framework, not ported to 6.6 yet: until then the nodes only
+ * store the value (no panel command). init.xpeng.rc chowns them to system.
+ */
+enum { XPENG_FEAT_HBM, XPENG_FEAT_ACL, XPENG_FEAT_CABC, XPENG_FEAT_DC, XPENG_FEAT_MAX };
+static int xpeng_panel_feat[XPENG_FEAT_MAX];
+
+static ssize_t xpeng_feat_show(int i, char *buf)
+{
+	return scnprintf(buf, PAGE_SIZE, "%d\n", READ_ONCE(xpeng_panel_feat[i]));
+}
+
+static ssize_t xpeng_feat_store(int i, const char *buf, size_t count)
+{
+	int val;
+
+	if (kstrtoint(buf, 0, &val))
+		return -EINVAL;
+	WRITE_ONCE(xpeng_panel_feat[i], val);
+	DSI_INFO("xpeng: panel feature %d = %d (stub, not sent to the panel)\n", i, val);
+	return count;
+}
+
+#define XPENG_FEAT_ATTR(name, idx) \
+static ssize_t name##_show(struct device *dev, struct device_attribute *attr, char *buf) \
+{ return xpeng_feat_show(idx, buf); } \
+static ssize_t name##_store(struct device *dev, struct device_attribute *attr, \
+		const char *buf, size_t count) \
+{ return xpeng_feat_store(idx, buf, count); } \
+static DEVICE_ATTR_RW(name)
+
+XPENG_FEAT_ATTR(hbm, XPENG_FEAT_HBM);
+XPENG_FEAT_ATTR(acl, XPENG_FEAT_ACL);
+XPENG_FEAT_ATTR(cabc, XPENG_FEAT_CABC);
+XPENG_FEAT_ATTR(dc, XPENG_FEAT_DC);
+
+static struct attribute *xpeng_panel_feat_attrs[] = {
+	&dev_attr_hbm.attr,
+	&dev_attr_acl.attr,
+	&dev_attr_cabc.attr,
+	&dev_attr_dc.attr,
+	NULL,
+};
+
+static const struct attribute_group xpeng_panel_feat_group = {
+	.attrs = xpeng_panel_feat_attrs,
+};
+
 int dsi_display_dev_probe(struct platform_device *pdev)
 {
 	struct dsi_display *display = NULL;
@@ -6049,6 +6100,8 @@ int dsi_display_dev_probe(struct platform_device *pdev)
 	dsi_display_parse_cmdline_topology(display, index);
 
 	platform_set_drvdata(pdev, display);
+	if (devm_device_add_group(&pdev->dev, &xpeng_panel_feat_group))
+		DSI_WARN("xpeng: panel feature sysfs nodes not created\n");
 
 	if (!dsi_display_validate_res(display)) {
 		rc = -EPROBE_DEFER;

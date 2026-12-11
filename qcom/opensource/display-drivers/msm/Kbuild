@@ -22,6 +22,11 @@ ifeq ($(CONFIG_ARCH_BLAIR), y)
 	LINUX_INC +=	-include $(DISPLAY_ROOT)/config/gki_blairdispconf.h
 endif
 
+ifeq ($(CONFIG_ARCH_LAHAINA), y)
+	include $(DISPLAY_ROOT)/config/gki_lahainadisp.conf
+	LINUX_INC +=	-include $(DISPLAY_ROOT)/config/gki_lahainadispconf.h
+endif
+
 ifeq ($(CONFIG_ARCH_PARROT), y)
 ifeq ($(CONFIG_ARCH_QTI_VM), y)
 	include $(DISPLAY_ROOT)/config/gki_parrotdisptui.conf
