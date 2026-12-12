@@ -4,7 +4,7 @@
 # kernel tree with LineageOS kernel.mk's relative M= (objects in the output tree, sources under $(srctree)).
 CCI_INTF_SRC := $(if $(filter /%,$(src)),$(src),$(srctree)/$(src))
 obj-m += cci_intf.o
-CAM_DIRS := $(shell find $(CAMERA_ROOT)/drivers -name '*.h' -printf '%h\n' | sort -u)
+CAM_DIRS := $(sort $(dir $(shell find "$(CAMERA_ROOT)/drivers" -name '*.h')))
 ccflags-y += $(addprefix -I,$(CAM_DIRS)) -I$(CAMERA_ROOT)/include \
 	-I$(CAMERA_ROOT)/include/uapi -I$(CAMERA_ROOT)/include/uapi/camera -I$(CCI_INTF_SRC)/include \
 	-include $(CAMERA_ROOT)/config/lahainacameraconf.h
