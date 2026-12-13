@@ -371,7 +371,7 @@ static int aw882xx_startup(struct snd_pcm_substream *substream,
 
 	if (substream->stream == SNDRV_PCM_STREAM_PLAYBACK) {
 		aw_dev_info(aw882xx->dev, "playback enter");
-		/*load cali re*/
+		/* Read persistent calibration in the playback caller's context. */
 		aw_dev_init_cali_re(aw882xx->aw_pa);
 	} else {
 		aw_dev_info(aw882xx->dev, "capture enter");
@@ -2378,9 +2378,6 @@ static int aw882xx_codec_probe(aw_snd_soc_codec_t *aw_codec)
 
 	/*load fw bin*/
 	aw882xx_load_fw(aw882xx);
-
-	/*load cali re*/
-	aw_dev_init_cali_re(aw882xx->aw_pa);
 
 	return 0;
 }
