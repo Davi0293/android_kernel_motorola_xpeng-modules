@@ -1,10 +1,4 @@
 /* SPDX-License-Identifier: GPL-2.0-only */
-/*
- * xpeng_ramoops: force-included in every object of the module (Makefile -include).
- * Private names for the ram_core and Reed-Solomon code so nothing in the module
- * aliases the built-in ramoops / lib/reed_solomon symbols of vmlinux (the RS
- * API is not in any KMI list; this module carries its own copy, inventory B4 D1(b)).
- */
 #ifndef XPENG_RAMOOPS_RENAME_H
 #define XPENG_RAMOOPS_RENAME_H
 

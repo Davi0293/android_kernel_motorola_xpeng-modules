@@ -39,14 +39,6 @@ struct persistent_ram_buffer {
 
 #define PERSISTENT_RAM_SIG (0x43474244) /* DBGC */
 
-/*
- * Mirrored copies (xpeng bring-up). The DRAM on some boards decays heavily
- * across a warm reset (moto xpeng: ~11% of 1-bits drop to 0, ~0.3% of 0-bits
- * rise), which is more than RS ECC alone can fix. With copies > 1 each zone
- * is split into that many equal slots, every write is mirrored to all of
- * them, and on attach every bit is voted: it is 1 when it is set in at least
- * two copies. copies must be 1 (upstream behaviour) or >= 3.
- */
 int persistent_ram_copies = 1;
 
 static inline size_t prz_copy_size(struct persistent_ram_zone *prz)

@@ -1,31 +1,4 @@
 // SPDX-License-Identifier: GPL-2.0
-/*
- * xpeng 6.6 bring-up: 6.6 port of tools/xpeng-warm-reset (5.10). Program the
- * PMIC PS_HOLD reset type to warm reset, so every later reset (panic, reboot,
- * xpeng_guard timeout) keeps DRAM and the ramoops/ramcon logs survive.
- * Load right after qpnp-power-on.
- *
- * A panic still came back as a PS_HOLD HARD_RESET (PMIC PON log), with
- * pstore empty: the PSCI SYSTEM_RESET path does not keep the warm setting.
- * So on a panic, do what msm-poweroff did: program warm reset again and
- * drop PS_HOLD ourselves, ahead of the PSCI restart handler.
- *
- * 6.6 delta: qcom_scm_deassert_ps_hold() is gone from K6 qcom_scm. The
- * deassert is done here the way LOS 5.4 msm-poweroff did it
- * (deassert_ps_hold(): SCM call, then fall through to the MMIO write):
- *  1. the same TZ call 5.10 qcom_scm_deassert_ps_hold() made: SMC64 fast,
- *     SIP, svc QCOM_SCM_SVC_PWR (0x09) cmd QCOM_SCM_PWR_IO_DEASSERT_PS_HOLD
- *     (0x02), x0=0xC2000902 x1=arginfo(1 arg)=1 x2=0 (use_scm=1, default);
- *  2. optional (pshold_addr=<addr>, default 0 = off): if TZ returns, write 0
- *     to an MPM PS_HOLD register as K6 msm-poweroff.c does.
- *     Off by default (M1 review, 6.6/port-notes/m1/review.md): no lahaina /
- *     SM8350 DT has a qcom,pshold node (0x0c264000 is only inferred from
- *     sm6150/sm8150), and a raw write to an IPA that Gunyah does not map or
- *     the XPU protects aborts inside the panic restart path -> nested panic
- *     -> panic_smp_self_stop() = a hang instead of the PSCI fallback below.
- *     Opt in only to test the address (e.g. pshold_addr=0x0c264000).
- * Everything else is unchanged from the 5.10 tool.
- */
 #include <linux/arm-smccc.h>
 #include <linux/delay.h>
 #include <linux/firmware/qcom/qcom_scm.h>
@@ -37,7 +10,6 @@
 #include <linux/panic_notifier.h>
 #include <linux/reboot.h>
 
-/* K5 drivers/firmware/qcom_scm.h:129,131 and qcom_scm-smc.c call layout */
 #define XPENG_SCM_SVC_PWR			0x09
 #define XPENG_SCM_PWR_IO_DEASSERT_PS_HOLD	0x02
 #define XPENG_SCM_DEASSERT_PS_HOLD_FNID					\

@@ -1,3 +1,1 @@
-Headers of the LineageOS 5.10 kernel (android_kernel_motorola_sm8475, lineage-24.0) that synx v1 and msm-cvp
-(xpeng/techpack/{synx,cvp}) and the camera techpack include; the 6.6 kernel does not have them. Same layout as
-tools/k66/build-cvp.sh's out/tp-6.6/k5inc.
+Compatibility headers required by xpeng/techpack/{synx,cvp,camera} on Linux 6.6.

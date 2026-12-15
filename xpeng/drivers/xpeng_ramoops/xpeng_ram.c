@@ -1,17 +1,5 @@
 // SPDX-License-Identifier: GPL-2.0-only
 /*
- * xpeng_ramoops (tools/xpeng-ramoops-6.6, G1 prep: PLAN §3, inventory B4 D1(b)):
- * copy of the K6 fs/pstore/ram.c with the xpeng `copies` / `ecc-block-size` patch
- * (5.10 commit 9c11a54746ab). Changes vs fs/pstore/ram.c: compatible "xpeng,ramoops",
- * platform driver/dummy device "xpeng_ramoops", module_init, OF device creation
- * (xpeng_ramoops_of_populate). The pstore backend keeps the name "ramoops", so the
- * files stay console-ramoops-0 etc. and the on-DRAM layout is the vmlinux one.
- * Switch at G1: DT ramoops node compatible "ramoops" -> "xpeng,ramoops" (the
- * built-in ramoops must not bind: pstore takes one backend), this .ko first in
- * vendor_boot modules.load, then drop the fs/pstore patch from vmlinux.
- * Panics before first-stage init are not captured by the module.
- */
-/*
  * RAM Oops/Panic logger
  *
  * Copyright (C) 2010 Marco Stornelli <marco.stornelli@gmail.com>
