@@ -225,6 +225,9 @@ struct qti_charger {
 	struct pmic_glink_client	*client;
 	struct completion		read_ack;
 	struct completion		write_ack;
+	int				write_rc;	/* xpeng: the ADSP's answer to the last write */
+	bool				lpd_unsupported;
+	bool				wls_dump_unsupported;
 	struct mutex			read_lock;
 	struct mutex			write_lock;
 	struct oem_read_buf_resp_msg	rx_buf;
@@ -382,13 +385,18 @@ static int handle_oem_write_ack(struct qti_charger *chg, void *data, size_t len)
 	}
 
 	msg_ptr = data;
-	if (msg_ptr->ret_code) {
+	/*
+	 * xpeng: a rejection (513 = property not supported by this ADSP firmware, e.g. SKU type and
+	 * HW revision) is an answer too: wake the writer instead of leaving it to time out (5 s each).
+	 */
+	chg->write_rc = msg_ptr->ret_code ? -EOPNOTSUPP : 0;
+	if (msg_ptr->ret_code)
 		mmi_err(chg, "write ack, ret_code: %u\n", msg_ptr->ret_code);
-		return -EINVAL;
-	}
-
-	mmi_dbg(chg, "write ack\n");
+	else
+		mmi_dbg(chg, "write ack\n");
 	complete(&chg->write_ack);
+	if (msg_ptr->ret_code)
+		return -EINVAL;
 
 	return 0;
 }
@@ -478,6 +486,7 @@ static int qti_charger_write(struct qti_charger *chg, u32 property,
 
 	mutex_lock(&chg->write_lock);
 	reinit_completion(&chg->write_ack);
+	chg->write_rc = 0;
 
 	mmi_dbg(chg, "Start data write for property: %u, len=%zu\n",
 		property, val_len);
@@ -495,6 +504,10 @@ static int qti_charger_write(struct qti_charger *chg, u32 property,
 	if (!rc) {
 		mmi_err(chg, "timed out on property: %u\n", property);
 		rc = -ETIMEDOUT;
+		goto out;
+	} else if (chg->write_rc) {
+		mmi_err(chg, "ADSP rejected property: %u\n", property);
+		rc = chg->write_rc;
 		goto out;
 	} else {
 		rc = 0;
@@ -891,9 +904,13 @@ static int qti_charger_get_chg_info(void *data, struct mmi_charger_info *chg_inf
 	prev_cid = chg->lpd_info.lpd_cid;
 	prev_lpd = chg->lpd_info.lpd_present;
 	chg->lpd_info.lpd_cid = -1;
-	rc = qti_charger_read(chg, OEM_PROP_LPD_INFO,
+	/* xpeng: firmware without liquid detection answers with no data: stop asking every heartbeat */
+	rc = chg->lpd_unsupported ? -ENODATA :
+		qti_charger_read(chg, OEM_PROP_LPD_INFO,
 				&chg->lpd_info,
 				sizeof(struct lpd_info));
+	if (rc == -ENODATA)
+		chg->lpd_unsupported = true;
 	if (rc) {
 		rc = 0;
 		memset(&chg->lpd_info, 0, sizeof(struct lpd_info));
@@ -959,12 +976,14 @@ static int qti_charger_get_chg_info(void *data, struct mmi_charger_info *chg_inf
 	chg->chg_info.lpd_present = chg->lpd_info.lpd_present;
 	memcpy(chg_info, &chg->chg_info, sizeof(struct mmi_charger_info));
 
-	if (chg->wls_psy){
-		qti_charger_read(chg, OEM_PROP_WLS_DUMP_INFO,
+	/* xpeng: the "wireless" supply exists without a wireless charger: no dump to read or log */
+	if (chg->wls_psy && !chg->wls_dump_unsupported) {
+		if (qti_charger_read(chg, OEM_PROP_WLS_DUMP_INFO,
 					&wls_info,
-					sizeof(struct wls_dump));
-
-		qti_wireless_charge_dump_info(chg, wls_info);
+					sizeof(struct wls_dump)) == -ENODATA)
+			chg->wls_dump_unsupported = true;
+		else
+			qti_wireless_charge_dump_info(chg, wls_info);
 	}
 
 #if defined(MSB_DEV)
