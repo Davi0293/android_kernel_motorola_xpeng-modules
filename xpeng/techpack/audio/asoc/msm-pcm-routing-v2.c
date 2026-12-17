@@ -43845,7 +43845,24 @@ void msm_routing_add_doa_control(struct snd_soc_component *component)
 }
 #endif
 
-/* Not used but frame seems to require it */
+/*
+ * The routing "registers" are virtual: the mixer controls carry backend/frontend ids in reg/shift
+ * and the DAPM AIF widgets use reg 0. Not used but frame seems to require it: without read/write
+ * ops the 6.6 core fails every access with -EIO (logged), and DAPM takes the error code for a
+ * register value, so the mixer paths on backend 0 start out "connected".
+ */
+static unsigned int msm_routing_read(struct snd_soc_component *component,
+				     unsigned int reg)
+{
+	return 0;
+}
+
+static int msm_routing_write(struct snd_soc_component *component,
+			     unsigned int reg, unsigned int val)
+{
+	return 0;
+}
+
 static int msm_routing_probe(struct snd_soc_component *component)
 {
 	snd_soc_dapm_new_controls(&component->dapm, msm_qdsp6_widgets,
@@ -43986,6 +44003,8 @@ static struct snd_soc_component_driver msm_soc_routing_component = {
 	.close = msm_routing_pcm_ops__close,
 	.prepare = msm_routing_pcm_ops__prepare,
 	.probe		= msm_routing_probe,
+	.read		= msm_routing_read,
+	.write		= msm_routing_write,
 	.pcm_construct = msm_routing_pcm_new__construct,
 	.pcm_destruct = msm_routing_pcm_free__destruct,
 };
