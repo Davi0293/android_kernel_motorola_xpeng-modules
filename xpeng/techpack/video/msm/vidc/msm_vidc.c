@@ -14,6 +14,7 @@
 #include "vidc_hfi_api.h"
 #include "msm_vidc_clocks.h"
 #include "msm_vidc_buffer_calculations.h"
+#include <linux/dma-buf.h>
 
 #define MAX_EVENTS 30
 
@@ -375,9 +376,28 @@ int msm_vidc_qbuf(void *instance, struct media_device *mdev,
 	}
 
 	if (!IS_ALIGNED(b->m.planes[0].length, SZ_4K)) {
-		s_vpr_e(inst->sid, "qbuf: buffer size not 4K aligned - %u\n",
-			b->m.planes[0].length);
-		return -EINVAL;
+		/*
+		 * xpeng 6.6: Codec2 linear blocks from the system dma-buf heap
+		 * carry the exact requested size (e.g. 345600 for a 640x360
+		 * bitstream buffer), while the dma-buf behind them is whole
+		 * pages. Round the length up when the dma-buf is that big.
+		 */
+		u32 aligned = ALIGN(b->m.planes[0].length, SZ_4K);
+		struct dma_buf *dbuf = dma_buf_get(
+			b->m.planes[0].reserved[MSM_VIDC_BUFFER_FD]);
+		bool fits = false;
+
+		if (!IS_ERR_OR_NULL(dbuf)) {
+			fits = dbuf->size >= aligned;
+			dma_buf_put(dbuf);
+		}
+		if (!fits) {
+			s_vpr_e(inst->sid,
+				"qbuf: buffer size not 4K aligned - %u\n",
+				b->m.planes[0].length);
+			return -EINVAL;
+		}
+		b->m.planes[0].length = aligned;
 	}
 
 	q = msm_comm_get_vb2q(inst, b->type);
