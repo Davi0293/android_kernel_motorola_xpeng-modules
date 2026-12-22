@@ -1942,6 +1942,56 @@ static irqreturn_t nvt_ts_work_func(int irq, void *data)
 
 	finger_cnt = 0;
 
+	{
+		uint32_t cur_mask = 0;
+		bool has_enter = false;
+
+		for (i = 0; i < ts->max_touch_num; i++) {
+			uint8_t st;
+			position = 1 + 6 * i;
+			input_id = (uint8_t)(point_data[position + 0] >> 3);
+			if ((input_id == 0) || (input_id > ts->max_touch_num))
+				continue;
+			st = point_data[position] & 0x07;
+#ifdef PALM_GESTURE
+			if (st == FINGER_ENTER || st == FINGER_MOVING || st == PALM_TOUCH) {
+				cur_mask |= BIT(input_id - 1);
+				if (st == FINGER_ENTER || st == PALM_TOUCH)
+					has_enter = true;
+			}
+#else
+			if (st == FINGER_ENTER || st == FINGER_MOVING) {
+				cur_mask |= BIT(input_id - 1);
+				if (st == FINGER_ENTER)
+					has_enter = true;
+			}
+#endif
+		}
+
+		/*
+		 * Driver-side polling rate cap: only throttle steady-state move
+		 * frames (same active finger mask, no new touch-down/palm/up) so
+		 * taps, lifts, and multi-touch transitions never add latency.
+		 */
+		if (ts->polling_rate_hz > 0 && ts->polling_rate_hz < 576 &&
+		    cur_mask != 0 && cur_mask == ts->last_finger_mask && !has_enter) {
+			ktime_t now = ktime_get();
+			s64 period_ns = (s64)(NSEC_PER_SEC / ts->polling_rate_hz);
+			s64 min_ns = period_ns > 250000 ? period_ns - 250000 : 0;
+
+			if (ts->last_report_ktime &&
+			    ktime_to_ns(ktime_sub(now, ts->last_report_ktime)) < min_ns) {
+#if NVT_TOUCH_ESD_PROTECT
+				irq_timer = jiffies;
+#endif
+				goto XFER_ERROR;
+			}
+		}
+
+		ts->last_finger_mask = cur_mask;
+		ts->last_report_ktime = cur_mask ? ktime_get() : 0;
+	}
+
 	for (i = 0; i < ts->max_touch_num; i++) {
 		position = 1 + 6 * i;
 		input_id = (uint8_t)(point_data[position + 0] >> 3);
@@ -3871,6 +3921,8 @@ void release_all_touches(void)
 	input_mt_sync(ts->input_dev);
 #endif
 	input_sync(ts->input_dev);
+	ts->last_finger_mask = 0;
+	ts->last_report_ktime = 0;
 }
 
 /*******************************************************

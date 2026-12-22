@@ -33,6 +33,10 @@ static ssize_t nvt_mmi_interpolation_store(struct device *dev,
 		struct device_attribute *attr, const char *buf, size_t size);
 static ssize_t nvt_mmi_interpolation_show(struct device *dev,
 		struct device_attribute *attr, char *buf);
+static ssize_t nvt_mmi_polling_rate_store(struct device *dev,
+		struct device_attribute *attr, const char *buf, size_t size);
+static ssize_t nvt_mmi_polling_rate_show(struct device *dev,
+		struct device_attribute *attr, char *buf);
 static ssize_t nvt_mmi_first_filter_store(struct device *dev,
 		struct device_attribute *attr, const char *buf, size_t size);
 static ssize_t nvt_mmi_first_filter_show(struct device *dev,
@@ -52,6 +56,8 @@ static ssize_t nvt_mmi_timestamp_show(struct device *dev,
 
 static DEVICE_ATTR(interpolation, (S_IRUGO | S_IWUSR | S_IWGRP),
 	nvt_mmi_interpolation_show, nvt_mmi_interpolation_store);
+static DEVICE_ATTR(polling_rate, (S_IRUGO | S_IWUSR | S_IWGRP),
+	nvt_mmi_polling_rate_show, nvt_mmi_polling_rate_store);
 static DEVICE_ATTR(first_filter, (S_IRUGO | S_IWUSR | S_IWGRP),
 	nvt_mmi_first_filter_show, nvt_mmi_first_filter_store);
 static DEVICE_ATTR(jitter, (S_IRUGO | S_IWUSR | S_IWGRP),
@@ -67,6 +73,9 @@ static DEVICE_ATTR(timestamp, S_IRUGO, nvt_mmi_timestamp_show, NULL);
 #define UI_FEATURE_DISABLE   0
 #define CMD_ON 0x71
 #define CMD_OFF 0x72
+#define NVT_MIN_POLLING_RATE_HZ 60
+#define NVT_MAX_POLLING_RATE_HZ 576
+#define NVT_INTERP_THRESHOLD_HZ 144
 #define ROTATE_0   0
 #define ROTATE_90   1
 #define ROTATE_180   2
@@ -143,8 +152,10 @@ static int nvt_mmi_extend_attribute_group(struct device *dev, struct attribute_g
 {
 	int idx = 0;
 
-	if (ts->interpolation_ctrl)
+	if (ts->interpolation_ctrl) {
 		ADD_ATTR(interpolation);
+		ADD_ATTR(polling_rate);
+	}
 
 	if (ts->jitter_ctrl)
 		ADD_ATTR(jitter);
@@ -233,10 +244,14 @@ static ssize_t nvt_mmi_interpolation_store(struct device *dev,
 	}
 	NVT_LOG("mode=%d\n", mode);
 
-	if (UI_FEATURE_ENABLE == mode)
+	if (UI_FEATURE_ENABLE == mode) {
 		cmd = CMD_ON;
-	else
+		ts->polling_rate_hz = NVT_MAX_POLLING_RATE_HZ;
+	} else {
 		cmd = CMD_OFF;
+		ts->polling_rate_hz = 0;
+	}
+	ts->last_report_ktime = 0;
 
 	if (ts->interpolation_cmd[0] != cmd) {
 		ts->interpolation_cmd[0] = cmd;
@@ -250,6 +265,45 @@ static ssize_t nvt_mmi_interpolation_show(struct device *dev,
 		struct device_attribute *attr, char *buf)
 {
 	return scnprintf(buf, PAGE_SIZE, "0x%02x\n", ts->interpolation_cmd[0]);
+}
+
+static ssize_t nvt_mmi_polling_rate_store(struct device *dev,
+		struct device_attribute *attr, const char *buf, size_t size)
+{
+	int ret = 0;
+	uint32_t hz = 0;
+	uint8_t cmd = CMD_OFF;
+
+	ret = kstrtou32(buf, 0, &hz);
+	if (ret < 0) {
+		NVT_ERR("Failed to convert polling_rate value.\n");
+		return -EINVAL;
+	}
+	if (hz != 0 && (hz < NVT_MIN_POLLING_RATE_HZ || hz > NVT_MAX_POLLING_RATE_HZ)) {
+		NVT_ERR("Invalid polling_rate %u Hz (use 0 or %u..%u)\n",
+			hz, NVT_MIN_POLLING_RATE_HZ, NVT_MAX_POLLING_RATE_HZ);
+		return -EINVAL;
+	}
+
+	NVT_LOG("polling_rate=%u Hz\n", hz);
+	mutex_lock(&ts->lock);
+	ts->polling_rate_hz = hz;
+	ts->last_report_ktime = 0;
+	mutex_unlock(&ts->lock);
+
+	cmd = (hz > NVT_INTERP_THRESHOLD_HZ) ? CMD_ON : CMD_OFF;
+	if (ts->interpolation_cmd[0] != cmd) {
+		ts->interpolation_cmd[0] = cmd;
+		nvt_cmd_write(ts->interpolation_cmd[0], ts->interpolation_cmd[1], 0, 2);
+	}
+
+	return size;
+}
+
+static ssize_t nvt_mmi_polling_rate_show(struct device *dev,
+		struct device_attribute *attr, char *buf)
+{
+	return scnprintf(buf, PAGE_SIZE, "%u\n", ts->polling_rate_hz);
 }
 
 static ssize_t nvt_mmi_jitter_store(struct device *dev,
@@ -732,6 +786,8 @@ static int nvt_mmi_post_resume(struct device *dev)
 		disable_irq_wake(ts_data->client->irq);
 
 	ts->bTouchIsAwake = 1;
+	ts->last_report_ktime = 0;
+	ts->last_finger_mask = 0;
 	mutex_unlock(&ts->lock);
 
 	/* restore data */

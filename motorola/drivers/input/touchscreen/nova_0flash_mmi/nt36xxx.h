@@ -300,6 +300,9 @@ struct nvt_ts_data {
 	bool first_filter_ctrl;	/* /< support report rate switching */
 	uint8_t interpolation_cmd[2];	/* /< report rate interpolation command */
 	bool interpolation_ctrl;	/* /< support report rate interpolation */
+	uint32_t polling_rate_hz;	/* 0 = native default; 60..576 = rate cap (576 = uncapped max) */
+	ktime_t last_report_ktime;
+	uint32_t last_finger_mask;
 	uint8_t edge_cmd[3];	/* /< edge switching command */
 	uint8_t rotate_cmd;	/* /< rotate switching command */
 	bool edge_ctrl;	/* /< edge rate switching */
