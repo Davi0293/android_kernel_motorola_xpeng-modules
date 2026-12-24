@@ -241,9 +241,28 @@ struct rm_ifas_cluster {
 	struct freq_qos_request min_req;
 	struct freq_qos_request max_req;
 	bool qos_init;
-	unsigned int min_khz;
-	unsigned int max_khz;
+	unsigned int min_limit;	/* as written by userspace */
+	unsigned int max_limit;
 };
+
+/*
+ * NX819J userspace (zte-services IFASPerf) writes these limits in MHz and resets them to 9999 (no
+ * maximum) and 0 (no minimum). Values too big to be MHz are taken as kHz.
+ */
+#define IFAS_NO_LIMIT_MHZ	9999
+#define IFAS_MIN_KHZ_VALUE	100000
+
+static s32 ifas_limit_to_khz(unsigned int limit, bool is_max)
+{
+	if (!limit)
+		return is_max ? FREQ_QOS_MAX_DEFAULT_VALUE : FREQ_QOS_MIN_DEFAULT_VALUE;
+	if (limit >= IFAS_MIN_KHZ_VALUE)
+		return min_t(unsigned int, limit, FREQ_QOS_MAX_DEFAULT_VALUE);
+	if (is_max && limit >= IFAS_NO_LIMIT_MHZ)
+		return FREQ_QOS_MAX_DEFAULT_VALUE;
+	/* 1804 MHz has to allow the 1804800 kHz step as a maximum, and pick it as a minimum. */
+	return limit * 1000 + (is_max ? 999 : 0);
+}
 
 static DEFINE_MUTEX(ifas_lock);
 static struct kobject *ifas_kobj;
@@ -275,26 +294,22 @@ static void ifas_ensure_qos(int idx)
 
 static ssize_t ifas_set_freq(int idx, bool is_max, const char *buf, size_t count)
 {
-	unsigned int khz = 0;
+	unsigned int limit = 0;
 
-	if (kstrtouint(buf, 0, &khz) < 0)
+	if (kstrtouint(buf, 0, &limit) < 0)
 		return -EINVAL;
 
 	mutex_lock(&ifas_lock);
 	if (is_max)
-		ifas_clusters[idx].max_khz = khz;
+		ifas_clusters[idx].max_limit = limit;
 	else
-		ifas_clusters[idx].min_khz = khz;
+		ifas_clusters[idx].min_limit = limit;
 
 	ifas_ensure_qos(idx);
 	if (ifas_clusters[idx].qos_init) {
-		if (is_max) {
-			s32 val = (khz == 0) ? FREQ_QOS_MAX_DEFAULT_VALUE : (s32)khz;
-			freq_qos_update_request(&ifas_clusters[idx].max_req, val);
-		} else {
-			s32 val = (khz == 0) ? FREQ_QOS_MIN_DEFAULT_VALUE : (s32)khz;
-			freq_qos_update_request(&ifas_clusters[idx].min_req, val);
-		}
+		freq_qos_update_request(is_max ? &ifas_clusters[idx].max_req :
+						 &ifas_clusters[idx].min_req,
+					ifas_limit_to_khz(limit, is_max));
 	}
 	mutex_unlock(&ifas_lock);
 	return count;
@@ -304,7 +319,7 @@ static ssize_t ifas_set_freq(int idx, bool is_max, const char *buf, size_t count
 static ssize_t cpu_min_freq_limit_cluster##_n##_show(struct kobject *k,		\
 		struct kobj_attribute *a, char *buf)				\
 {										\
-	return scnprintf(buf, PAGE_SIZE, "%u\n", ifas_clusters[_n].min_khz);	\
+	return scnprintf(buf, PAGE_SIZE, "%u\n", ifas_clusters[_n].min_limit);	\
 }										\
 static ssize_t cpu_min_freq_limit_cluster##_n##_store(struct kobject *k,	\
 		struct kobj_attribute *a, const char *buf, size_t count)	\
@@ -318,7 +333,7 @@ static struct kobj_attribute ifas_min_##_n =					\
 static ssize_t cpu_max_freq_limit_cluster##_n##_show(struct kobject *k,		\
 		struct kobj_attribute *a, char *buf)				\
 {										\
-	return scnprintf(buf, PAGE_SIZE, "%u\n", ifas_clusters[_n].max_khz);	\
+	return scnprintf(buf, PAGE_SIZE, "%u\n", ifas_clusters[_n].max_limit);	\
 }										\
 static ssize_t cpu_max_freq_limit_cluster##_n##_store(struct kobject *k,	\
 		struct kobj_attribute *a, const char *buf, size_t count)	\
