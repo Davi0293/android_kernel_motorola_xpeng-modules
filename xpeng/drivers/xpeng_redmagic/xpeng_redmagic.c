@@ -9,6 +9,7 @@
  *  - Touch Gaming: /proc/touchscreen/ -> nova_0flash_mmi polling/jitter/edge.
  *  - IFAS CPU freq limits: /sys/kernel/ifas/cpu_{min,max}_freq_limit_cluster*
  *    -> real SM8350 cpufreq freq_qos (clusters 0=cpu0, 1=cpu4, 2=cpu7).
+ *  - Game modes: /sys/kernel/ifas/{skin,xo,cpu4,cpu7}_temp and thermal_profile.
  *  - Nubia scheduler & thermal boost: /sys/nbia/, /sys/zte/throttle_boost.
  *  - Display procfs nodes: /proc/driver/lcd_*.
  *  - Virtual peripherals: /sys/kernel/fan/, /sys/class/leds/{aw22xxx_led,
@@ -30,6 +31,7 @@
 #include <linux/slab.h>
 #include <linux/string.h>
 #include <linux/sysfs.h>
+#include <linux/thermal.h>
 #include <linux/uaccess.h>
 
 /* Exported by in-tree qti_battery_charger.ko */
@@ -350,11 +352,89 @@ DEFINE_IFAS_CLUSTER_ATTRS(1);
 DEFINE_IFAS_CLUSTER_ATTRS(2);
 DEFINE_IFAS_CLUSTER_ATTRS(3);
 
+/*
+ * RedMagic's game profiles name their sensors by thermal zone number, but xpeng's zone numbers change
+ * from boot to boot. These files find the sensors by name (millidegrees, like a zone's own temp file).
+ */
+static int rm_zone_temp(const char *name, int *temp)
+{
+	struct thermal_zone_device *tz = thermal_zone_get_zone_by_name(name);
+
+	return IS_ERR(tz) ? PTR_ERR(tz) : thermal_zone_get_temp(tz, temp);
+}
+
+/* Back cover estimate: sensors and weights of BACK_TEMP in thermal-engine-xpeng-*.conf */
+static const struct {
+	const char *zone;
+	int weight;
+} rm_skin_sensors[] = {
+	{ "camera-therm-usr", 42 },
+	{ "rear-cam-therm-usr", 37 },
+	{ "conn-therm-usr", 21 },
+};
+
+static ssize_t skin_temp_show(struct kobject *k, struct kobj_attribute *a, char *buf)
+{
+	int i, rc, temp, sum = 0;
+
+	for (i = 0; i < ARRAY_SIZE(rm_skin_sensors); i++) {
+		rc = rm_zone_temp(rm_skin_sensors[i].zone, &temp);
+		if (rc)
+			return rc;
+		sum += temp * rm_skin_sensors[i].weight;
+	}
+	return sysfs_emit(buf, "%d\n", sum / 100);
+}
+static struct kobj_attribute ifas_skin_temp = __ATTR_RO(skin_temp);
+
+#define DEFINE_IFAS_TEMP(_name, _zone)						\
+static ssize_t _name##_show(struct kobject *k, struct kobj_attribute *a, char *buf) \
+{										\
+	int temp, rc = rm_zone_temp(_zone, &temp);				\
+										\
+	return rc ? rc : sysfs_emit(buf, "%d\n", temp);				\
+}										\
+static struct kobj_attribute ifas_##_name = __ATTR_RO(_name)
+
+DEFINE_IFAS_TEMP(xo_temp, "xo-therm-usr");
+DEFINE_IFAS_TEMP(cpu4_temp, "cpu-1-0-usr");
+DEFINE_IFAS_TEMP(cpu7_temp, "cpu-1-3-usr");
+
+/*
+ * Written by the active game profile, read (with poll) by vendor.xpeng.gpuprofile-service, which switches
+ * thermal-engine: 0 default, 1 cool, 2 balanced, 3 gaming, 4 performance.
+ */
+#define RM_THERMAL_PROFILES 5
+static int ifas_thermal_profile;
+
+static ssize_t thermal_profile_show(struct kobject *k, struct kobj_attribute *a, char *buf)
+{
+	return sysfs_emit(buf, "%d\n", READ_ONCE(ifas_thermal_profile));
+}
+
+static ssize_t thermal_profile_store(struct kobject *k, struct kobj_attribute *a,
+				     const char *buf, size_t count)
+{
+	int profile, rc = kstrtoint(buf, 10, &profile);
+
+	if (rc)
+		return rc;
+	if (profile < 0 || profile >= RM_THERMAL_PROFILES)
+		return -EINVAL;
+	if (xchg(&ifas_thermal_profile, profile) != profile)
+		sysfs_notify(k, NULL, a->attr.name);
+	return count;
+}
+static struct kobj_attribute ifas_thermal_profile_attr = __ATTR_RW(thermal_profile);
+
 static struct attribute *ifas_attrs[] = {
 	&ifas_min_0.attr, &ifas_max_0.attr,
 	&ifas_min_1.attr, &ifas_max_1.attr,
 	&ifas_min_2.attr, &ifas_max_2.attr,
 	&ifas_min_3.attr, &ifas_max_3.attr,
+	&ifas_skin_temp.attr, &ifas_xo_temp.attr,
+	&ifas_cpu4_temp.attr, &ifas_cpu7_temp.attr,
+	&ifas_thermal_profile_attr.attr,
 	NULL,
 };
 static const struct attribute_group ifas_attr_group = { .attrs = ifas_attrs };
