@@ -195,8 +195,12 @@ static int32_t cam_flash_driver_cmd(struct cam_flash_ctrl *fctrl,
 			}
 		}
 #endif
-		if (copy_to_user(u64_to_user_ptr(cmd->handle),
-			&flash_cap, sizeof(struct cam_flash_query_cap_info))) {
+		/*
+		 * The camera HAL's struct has no flash_supplier and it allocates
+		 * exactly that much: never write more than it asked for.
+		 */
+		if (copy_to_user(u64_to_user_ptr(cmd->handle), &flash_cap,
+			min_t(size_t, cmd->size, sizeof(flash_cap)))) {
 			CAM_ERR(CAM_FLASH, "Failed Copy to User");
 			rc = -EFAULT;
 			goto release_mutex;
