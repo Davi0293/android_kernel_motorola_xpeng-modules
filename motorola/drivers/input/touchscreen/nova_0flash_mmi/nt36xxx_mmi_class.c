@@ -432,6 +432,113 @@ static ssize_t nvt_mmi_edge_show(struct device *dev,
 	return scnprintf(buf, PAGE_SIZE, "0x%02x 0x%02x\n", ts->edge_cmd[2], ts->rotate_cmd);
 }
 
+/* RedMagic OS 12 bridge exports */
+int nvt_mmi_set_polling_rate_hz(uint32_t hz)
+{
+	uint8_t cmd;
+
+	if (!ts)
+		return -ENODEV;
+
+	if (hz != 0) {
+		if (hz < NVT_MIN_POLLING_RATE_HZ)
+			hz = NVT_MIN_POLLING_RATE_HZ;
+		else if (hz > NVT_MAX_POLLING_RATE_HZ)
+			hz = NVT_MAX_POLLING_RATE_HZ;
+	}
+
+	mutex_lock(&ts->lock);
+	ts->polling_rate_hz = hz;
+	ts->last_report_ktime = 0;
+	mutex_unlock(&ts->lock);
+
+	cmd = (hz > NVT_INTERP_THRESHOLD_HZ) ? CMD_ON : CMD_OFF;
+	if (ts->interpolation_cmd[0] != cmd) {
+		ts->interpolation_cmd[0] = cmd;
+		nvt_cmd_write(ts->interpolation_cmd[0], ts->interpolation_cmd[1], 0, 2);
+	}
+	return 0;
+}
+EXPORT_SYMBOL_GPL(nvt_mmi_set_polling_rate_hz);
+
+uint32_t nvt_mmi_get_polling_rate_hz(void)
+{
+	return ts ? ts->polling_rate_hz : 0;
+}
+EXPORT_SYMBOL_GPL(nvt_mmi_get_polling_rate_hz);
+
+int nvt_mmi_set_jitter_enable(bool enable)
+{
+	uint8_t cmd = enable ? CMD_ON : CMD_OFF;
+
+	if (!ts)
+		return -ENODEV;
+
+	if (ts->jitter_cmd[0] != cmd) {
+		ts->jitter_cmd[0] = cmd;
+		nvt_cmd_write(ts->jitter_cmd[0], ts->jitter_cmd[1], 0, 2);
+	}
+	return 0;
+}
+EXPORT_SYMBOL_GPL(nvt_mmi_set_jitter_enable);
+
+int nvt_mmi_set_first_filter_enable(bool enable)
+{
+	uint8_t cmd = enable ? CMD_ON : CMD_OFF;
+
+	if (!ts)
+		return -ENODEV;
+
+	if (ts->first_filter_cmd[0] != cmd) {
+		ts->first_filter_cmd[0] = cmd;
+		nvt_cmd_write(ts->first_filter_cmd[0], ts->first_filter_cmd[1], 0, 2);
+	}
+	return 0;
+}
+EXPORT_SYMBOL_GPL(nvt_mmi_set_first_filter_enable);
+
+int nvt_mmi_set_edge_rotate(int mode, int rotate)
+{
+	uint8_t edge_mode;
+	uint8_t rot_cmd;
+
+	if (!ts)
+		return -ENODEV;
+
+	if (mode <= 0) {
+		ts->edge_cmd[0] = CMD_OFF;
+		ts->edge_cmd[2] = DEFAULT_EDGE;
+		nvt_cmd_write(ts->edge_cmd[0], ts->edge_cmd[1], 0, 2);
+	} else {
+		if (mode == 1)
+			edge_mode = SMALL_EDGE;
+		else if (mode == 2)
+			edge_mode = BIG_EDGE;
+		else
+			edge_mode = CLOSE_EDGE;
+
+		if (ts->edge_cmd[2] != edge_mode || ts->edge_cmd[0] != CMD_ON) {
+			ts->edge_cmd[0] = CMD_ON;
+			ts->edge_cmd[2] = edge_mode;
+			nvt_cmd_write(ts->edge_cmd[0], ts->edge_cmd[1], ts->edge_cmd[2], 3);
+		}
+	}
+
+	if (rotate == 90 || rotate == 1)
+		rot_cmd = EDGE_REJECT_LEFT_UP;
+	else if (rotate == 270 || rotate == 3)
+		rot_cmd = EDGE_REJECT_RIGHT_UP;
+	else
+		rot_cmd = EDGE_REJECT_VERTICLE_CMD;
+
+	if (ts->rotate_cmd != rot_cmd) {
+		ts->rotate_cmd = rot_cmd;
+		nvt_cmd_write(ts->rotate_cmd, 0, 0, 1);
+	}
+	return 0;
+}
+EXPORT_SYMBOL_GPL(nvt_mmi_set_edge_rotate);
+
 #ifdef NVT_TOUCH_LAST_TIME
 static ssize_t nvt_mmi_timestamp_show(struct device *dev,
 		struct device_attribute *attr, char *buf)

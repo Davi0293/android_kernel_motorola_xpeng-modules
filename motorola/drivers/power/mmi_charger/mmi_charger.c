@@ -1036,6 +1036,28 @@ static DEVICE_ATTR(bypass_charging, 0644,
 		bypass_charging_show,
 		bypass_charging_store);
 
+int mmi_charger_set_bypass_charging(bool enable)
+{
+	if (!this_chip)
+		return -ENODEV;
+
+	this_chip->bypass_charging = enable;
+	cancel_delayed_work(&this_chip->heartbeat_work);
+	schedule_delayed_work(&this_chip->heartbeat_work, msecs_to_jiffies(0));
+	mmi_info(this_chip, "bypass charging %s (via RedMagic bridge)\n",
+		 enable ? "on" : "off");
+	return 0;
+}
+EXPORT_SYMBOL_GPL(mmi_charger_set_bypass_charging);
+
+int mmi_charger_get_bypass_charging(void)
+{
+	if (!this_chip)
+		return -ENODEV;
+	return this_chip->bypass_charging ? 1 : 0;
+}
+EXPORT_SYMBOL_GPL(mmi_charger_get_bypass_charging);
+
 static ssize_t bypass_charging_floor_show(struct device *dev,
 			struct device_attribute *attr, char *buf)
 {
