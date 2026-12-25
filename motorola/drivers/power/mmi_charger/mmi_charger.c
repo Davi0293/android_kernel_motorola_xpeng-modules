@@ -46,6 +46,8 @@
 #define BYPASS_FLOOR_MAX 95
 #define BYPASS_HYST_SOC 5
 #define BYPASS_VOTER "XPENG_BYPASS"
+#define LIMIT_VOTER "XPENG_LIMIT"
+#define LIMIT_HYST_SOC 5
 #define HEARTBEAT_FACTORY_MS 5000
 #define HEARTBEAT_DISCHARGE_MS 100000
 #define HEARTBEAT_WAKEUP_INTRVAL_NS 70000000000
@@ -283,6 +285,9 @@ struct mmi_charger_chip {
 	int			bypass_floor;
 	bool			bypass_refill;
 	bool			bypass_voted;
+	/* xpeng charge limit (mmi_charger_set_charge_limit): percent, 0 = off */
+	int			charge_limit;
+	bool			limit_voted;
 };
 
 static int mmi_vote(struct mmi_vote *vote, const char *voter,
@@ -1058,6 +1063,26 @@ int mmi_charger_get_bypass_charging(void)
 }
 EXPORT_SYMBOL_GPL(mmi_charger_get_bypass_charging);
 
+/*
+ * xpeng charge limit: from this charge on the charger powers the system and the battery is not charged, until it is
+ * LIMIT_HYST_SOC % lower or the charger was unplugged. Unlike force_demo_mode this does not discharge the battery
+ * while plugged in. 0 turns it off.
+ */
+int mmi_charger_set_charge_limit(int percent)
+{
+	if (!this_chip)
+		return -ENODEV;
+	if (percent && (percent < BYPASS_FLOOR_MIN || percent > 100))
+		return -EINVAL;
+
+	this_chip->charge_limit = percent;
+	cancel_delayed_work(&this_chip->heartbeat_work);
+	schedule_delayed_work(&this_chip->heartbeat_work, msecs_to_jiffies(0));
+	mmi_info(this_chip, "charge limit %d\n", percent);
+	return 0;
+}
+EXPORT_SYMBOL_GPL(mmi_charger_set_charge_limit);
+
 static ssize_t bypass_charging_floor_show(struct device *dev,
 			struct device_attribute *attr, char *buf)
 {
@@ -1732,6 +1757,30 @@ static void mmi_update_bypass(struct mmi_charger_chip *chip,
 	}
 }
 
+/* xpeng charge limit: the XPENG_LIMIT vote, see mmi_charger_set_charge_limit */
+static void mmi_update_charge_limit(struct mmi_charger_chip *chip,
+				struct mmi_battery_info *batt_info,
+				struct mmi_charger_info *chg_info)
+{
+	int limit = chip->charge_limit;
+	bool vote = chip->limit_voted;
+
+	if (!limit || !chg_info->chrg_present)
+		vote = false;
+	else if (batt_info->batt_soc >= limit)
+		vote = true;
+	else if (batt_info->batt_soc <= limit - LIMIT_HYST_SOC)
+		vote = false;
+
+	if (vote != chip->limit_voted) {
+		mmi_vote(&chip->disable_charging_vote, LIMIT_VOTER, vote, 0);
+		chip->limit_voted = vote;
+		mmi_info(chip, "charge limit: %s (soc %d, limit %d)\n",
+			 vote ? "reached, charger powers the system" : "charging allowed",
+			 batt_info->batt_soc, limit);
+	}
+}
+
 static void mmi_update_charger_status(struct mmi_charger_chip *chip,
 				struct mmi_charger *charger)
 {
@@ -1754,6 +1803,7 @@ static void mmi_update_charger_status(struct mmi_charger_chip *chip,
 	}
 
 	mmi_update_bypass(chip, batt_info, chg_info);
+	mmi_update_charge_limit(chip, batt_info, chg_info);
 
 	if (chip->enable_charging_limit && chip->factory_version) {
 		charging_limit_modes = status->charging_limit_modes;

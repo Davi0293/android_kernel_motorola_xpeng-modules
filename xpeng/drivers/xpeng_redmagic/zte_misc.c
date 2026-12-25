@@ -12,6 +12,7 @@
 #include <linux/moduleparam.h>
 
 extern int mmi_charger_set_bypass_charging(bool enable);
+extern int mmi_charger_set_charge_limit(int percent);
 
 static int policy_enable = 1;
 static int super_charge_mode;
@@ -21,6 +22,7 @@ static int charge_type_oem;
 static int demo_charging_policy;
 static int expired_charging_policy;
 static int enable_to_shutdown;
+static int charge_limit;
 static int wireless_charging_signal_good;
 static int wls_nu_cep;
 static int wls_nu_iout;
@@ -47,6 +49,28 @@ static const struct kernel_param_ops zte_policy_ops = {
 	.get = param_get_int,
 };
 
+/*
+ * Percent, 0 = off. Not a ZTE name: written by vendor.zte.ldd.cmd-service for "Battery protection > 80% upper limit",
+ * which RedMagic's own charger driver gets as a command.
+ */
+static int zte_charge_limit_set(const char *val, const struct kernel_param *kp)
+{
+	int percent, ret = kstrtoint(val, 0, &percent);
+
+	if (ret)
+		return ret;
+	ret = mmi_charger_set_charge_limit(percent);
+	if (!ret)
+		charge_limit = percent;
+	return ret;
+}
+
+static const struct kernel_param_ops zte_charge_limit_ops = {
+	.set = zte_charge_limit_set,
+	.get = param_get_int,
+};
+
+module_param_cb(charge_limit, &zte_charge_limit_ops, &charge_limit, 0664);
 module_param_cb(policy_enable, &zte_policy_ops, &policy_enable, 0664);
 module_param(super_charge_mode, int, 0664);
 module_param(screen_on, int, 0664);

@@ -128,6 +128,7 @@ int mmi_register_charger_driver(struct mmi_charger_driver *driver);
 int mmi_vote_charging_disable(const char *voter, bool enable);
 int mmi_vote_charger_suspend(const char *voter, bool enable);
 int mmi_charger_set_bypass_charging(bool enable);
+int mmi_charger_set_charge_limit(int percent);
 int mmi_charger_get_bypass_charging(void);
 int mmi_unregister_charger_driver(struct mmi_charger_driver *driver);
 
