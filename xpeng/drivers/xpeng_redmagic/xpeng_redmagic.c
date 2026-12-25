@@ -54,6 +54,7 @@ extern int nvt_mmi_set_edge_rotate(int mode, int rotate);
 
 /* Exported by touchscreen_mmi.ko */
 extern void ts_mmi_set_double_tap_hook(bool (*hook)(void));
+extern void ts_mmi_set_double_tap_wakes(bool wakes);
 
 /* =========================================================================
  * 1. /proc/touchscreen/ -> nova_0flash_mmi gaming bridge
@@ -155,6 +156,18 @@ static int rm_tp_rot_write(struct rm_proc_node *node, const char *buf)
 	return 0;
 }
 
+/* "Double tap screen to wake". The gesture app writes its switch here on every boot. */
+static int rm_tp_wake_gesture_write(struct rm_proc_node *node, const char *buf)
+{
+	int v = 0;
+
+	if (kstrtoint(buf, 0, &v) < 0)
+		return 0;
+
+	ts_mmi_set_double_tap_wakes(v > 0);
+	return 0;
+}
+
 /*
  * RedMagic's always-on clock comes back for 10 seconds on single_tap=true from the
  * platform device zte_touch (SystemUI, FingerprintUnderLcdFeature). The Novatek
@@ -177,7 +190,7 @@ static struct rm_proc_node tp_nodes[] = {
 	{ .name = "stability_level",      .val = "0",   .on_write = rm_tp_stability_write },
 	{ .name = "edge_report_limit",    .val = "0",   .on_write = rm_tp_edge_write },
 	{ .name = "rotation_limit_level", .val = "0",   .on_write = rm_tp_rot_write },
-	{ .name = "wake_gesture",         .val = "0",   .on_write = NULL },
+	{ .name = "wake_gesture",         .val = "1",   .on_write = rm_tp_wake_gesture_write },
 	{ .name = "single_tap",           .val = "0",   .on_write = NULL },
 	{ .name = "fake_sleep",           .val = "0",   .on_write = NULL },
 	{ .name = "glass_protector_mode", .val = "0",   .on_write = NULL },

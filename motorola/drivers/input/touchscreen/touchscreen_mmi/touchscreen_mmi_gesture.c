@@ -232,6 +232,15 @@ void ts_mmi_set_double_tap_hook(bool (*hook)(void))
 }
 EXPORT_SYMBOL_GPL(ts_mmi_set_double_tap_hook);
 
+/* xpeng: false keeps double taps for the hook only, they do not wake the phone */
+static bool double_tap_wakes = true;
+
+void ts_mmi_set_double_tap_wakes(bool wakes)
+{
+	WRITE_ONCE(double_tap_wakes, wakes);
+}
+EXPORT_SYMBOL_GPL(ts_mmi_set_double_tap_wakes);
+
 static bool double_tap_taken(void)
 {
 	bool taken;
@@ -304,6 +313,10 @@ static int _ts_mmi_gesture_handler(struct gesture_event_data *gev,
 		/* xpeng: double tap with the panel on, past the hook */
 		if (!(mode_type & TS_MMI_GESTURE_DOUBLE))
 			return 1;
+		if (!READ_ONCE(double_tap_wakes)) {
+			pr_info("%s: double tap ignored, waking is off\n", __func__);
+			return 0;
+		}
 
 		key_code = BTN_TRIGGER_HAPPY6;
 		input_report_abs(sensor_pdata->input_sensor_dev, ABS_X, gev->evdata.x);

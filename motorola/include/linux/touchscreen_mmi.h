@@ -620,6 +620,7 @@ extern int ts_mmi_dev_register(struct device *parent,
 extern void ts_mmi_dev_unregister(struct device *parent);
 extern int ts_mmi_parse_dt(struct ts_mmi_dev *touch_cdev, struct device_node *of_node);
 extern void ts_mmi_set_double_tap_hook(bool (*hook)(void));
+extern void ts_mmi_set_double_tap_wakes(bool wakes);
 extern bool ts_mmi_double_tap_wanted(void);
 extern int ts_mmi_gesture_init(struct ts_mmi_dev *data);
 extern int ts_mmi_gesture_remove(struct ts_mmi_dev *data);
