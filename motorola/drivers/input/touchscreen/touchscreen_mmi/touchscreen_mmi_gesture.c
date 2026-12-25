@@ -17,6 +17,7 @@
 #include <linux/input.h>
 #include <linux/input/mt.h>
 #include <linux/touchscreen_mmi.h>
+#include "touchscreen_mmi_dt2w.h"
 #include <linux/sensors.h>
 
 #ifdef TS_MMI_TOUCH_GESTURE_POISON_EVENT
@@ -209,6 +210,45 @@ static inline void update_poison_center(struct touch_event_data *tev)
 }
 #endif /* TS_MMI_TOUCH_GESTURE_POISON_EVENT */
 
+/*
+ * xpeng: let another module take double taps made on the dark screen after an
+ * ambient clock was shown there, to bring the clock back. The tap goes on to the
+ * double tap sensor (= wake up) if there was no clock, if the hook returns false,
+ * or if the panel is still off after this time. The hook runs in the touch irq
+ * thread and may sleep. NULL removes it.
+ */
+#define DOUBLE_TAP_HOOK_MS	1500
+
+static void double_tap_late(struct work_struct *work);
+static DECLARE_DELAYED_WORK(double_tap_late_work, double_tap_late);
+static DEFINE_MUTEX(double_tap_hook_lock);
+static bool (*double_tap_hook)(void);
+
+void ts_mmi_set_double_tap_hook(bool (*hook)(void))
+{
+	mutex_lock(&double_tap_hook_lock);
+	double_tap_hook = hook;
+	mutex_unlock(&double_tap_hook_lock);
+}
+EXPORT_SYMBOL_GPL(ts_mmi_set_double_tap_hook);
+
+static bool double_tap_taken(void)
+{
+	bool taken;
+
+	if (!ts_mmi_dt2w_clock_seen())
+		return false;
+
+	mutex_lock(&double_tap_hook_lock);
+	taken = double_tap_hook && double_tap_hook();
+	mutex_unlock(&double_tap_hook_lock);
+	if (taken)
+		mod_delayed_work(system_wq, &double_tap_late_work,
+				 msecs_to_jiffies(DOUBLE_TAP_HOOK_MS));
+
+	return taken;
+}
+
 static int _ts_mmi_gesture_handler(struct gesture_event_data *gev,
 				   struct input_dev *input_dev)
 {
@@ -255,6 +295,13 @@ static int _ts_mmi_gesture_handler(struct gesture_event_data *gev,
 		pr_info("%s: zero tap up\n", __func__);
 		break;
 	case 4:
+		if ((mode_type & TS_MMI_GESTURE_DOUBLE) && double_tap_taken()) {
+			pr_info("%s: double tap taken by the hook\n", __func__);
+			return 0;
+		}
+		fallthrough;
+	case 5:
+		/* xpeng: double tap with the panel on, past the hook */
 		if (!(mode_type & TS_MMI_GESTURE_DOUBLE))
 			return 1;
 
@@ -288,6 +335,17 @@ static int _ts_mmi_gesture_handler(struct gesture_event_data *gev,
 static int ts_mmi_gesture_handler(struct gesture_event_data *gev)
 {
 	return _ts_mmi_gesture_handler(gev, NULL);
+}
+
+static void double_tap_late(struct work_struct *work)
+{
+	struct gesture_event_data gev = { .evcode = 5 };
+
+	if (!ts_mmi_dt2w_is_suspended())
+		return;
+
+	pr_info("%s: no clock came up, waking\n", __func__);
+	_ts_mmi_gesture_handler(&gev, NULL);
 }
 
 static int ts_mmi_gesture_handler_self(struct gesture_event_data *gev,
@@ -671,6 +729,7 @@ exit:
 
 int ts_mmi_gesture_remove(struct ts_mmi_dev *touch_cdev)
 {
+	cancel_delayed_work_sync(&double_tap_late_work);
 	sensors_classdev_unregister(&sensor_pdata->ps_cdev);
 	input_unregister_device(sensor_pdata->input_sensor_dev);
 	devm_kfree(&sensor_pdata->input_sensor_dev->dev, sensor_pdata);

@@ -7,6 +7,7 @@
  *  - Charge Separation: wires /sys/class/qcom-battery/battery_charging_enabled
  *    to mmi_charger bypass charging.
  *  - Touch Gaming: /proc/touchscreen/ -> nova_0flash_mmi polling/jitter/edge.
+ *  - Double tap on the dark screen -> "zte_touch" uevent, shows RedMagic's clock.
  *  - IFAS CPU freq limits: /sys/kernel/ifas/cpu_{min,max}_freq_limit_cluster*
  *    -> real SM8350 cpufreq freq_qos (clusters 0=cpu0, 1=cpu4, 2=cpu7).
  *  - Game modes: /sys/kernel/ifas/{skin,xo,cpu4,cpu7}_temp and thermal_profile.
@@ -25,6 +26,7 @@
 #include <linux/leds.h>
 #include <linux/module.h>
 #include <linux/mutex.h>
+#include <linux/platform_device.h>
 #include <linux/pm_qos.h>
 #include <linux/proc_fs.h>
 #include <linux/seq_file.h>
@@ -49,6 +51,9 @@ extern uint32_t nvt_mmi_get_polling_rate_hz(void);
 extern int nvt_mmi_set_jitter_enable(bool enable);
 extern int nvt_mmi_set_first_filter_enable(bool enable);
 extern int nvt_mmi_set_edge_rotate(int mode, int rotate);
+
+/* Exported by touchscreen_mmi.ko */
+extern void ts_mmi_set_double_tap_hook(bool (*hook)(void));
 
 /* =========================================================================
  * 1. /proc/touchscreen/ -> nova_0flash_mmi gaming bridge
@@ -148,6 +153,20 @@ static int rm_tp_rot_write(struct rm_proc_node *node, const char *buf)
 	rm_tp_rot_mode = v;
 	nvt_mmi_set_edge_rotate(rm_tp_edge_mode, rm_tp_rot_mode);
 	return 0;
+}
+
+/*
+ * RedMagic's always-on clock comes back for 10 seconds on single_tap=true from the
+ * platform device zte_touch (SystemUI, FingerprintUnderLcdFeature). The Novatek
+ * firmware cannot tell single from double taps, so double taps are sent as that.
+ */
+static struct platform_device *rm_touch_pdev;
+
+static bool rm_tp_double_tap(void)
+{
+	char *envp[] = { "single_tap=true", NULL };
+
+	return !kobject_uevent_env(&rm_touch_pdev->dev.kobj, KOBJ_CHANGE, envp);
 }
 
 static struct rm_proc_node tp_nodes[] = {
@@ -733,6 +752,15 @@ static int __init xpeng_redmagic_init(void)
 					 &rm_proc_ops, &tp_nodes[i]);
 	}
 
+	rm_touch_pdev = platform_device_register_simple("zte_touch", PLATFORM_DEVID_NONE,
+							NULL, 0);
+	if (IS_ERR(rm_touch_pdev)) {
+		pr_warn("xpeng_redmagic: no zte_touch: %ld\n", PTR_ERR(rm_touch_pdev));
+		rm_touch_pdev = NULL;
+	} else {
+		ts_mmi_set_double_tap_hook(rm_tp_double_tap);
+	}
+
 	/* 3. /proc/driver/lcd_* */
 	for (i = 0; i < ARRAY_SIZE(lcd_nodes); i++)
 		proc_create_data(lcd_nodes[i].name, 0666, NULL,
@@ -836,6 +864,10 @@ static void __exit xpeng_redmagic_exit(void)
 	for (i = 0; i < ARRAY_SIZE(lcd_nodes); i++)
 		remove_proc_entry(lcd_nodes[i].name, NULL);
 
+	if (rm_touch_pdev) {
+		ts_mmi_set_double_tap_hook(NULL);
+		platform_device_unregister(rm_touch_pdev);
+	}
 	if (tp_proc_dir)
 		remove_proc_subtree("touchscreen", NULL);
 }

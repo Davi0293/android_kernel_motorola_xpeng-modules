@@ -7,5 +7,7 @@ struct ts_mmi_dev;
 
 void ts_mmi_dt2w_suspend(struct ts_mmi_dev *touch_cdev);
 void ts_mmi_dt2w_resume(struct ts_mmi_dev *touch_cdev);
+bool ts_mmi_dt2w_clock_seen(void);
+bool ts_mmi_dt2w_is_suspended(void);
 
 #endif

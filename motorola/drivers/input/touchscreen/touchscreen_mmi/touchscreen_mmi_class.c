@@ -444,6 +444,8 @@ static DEVICE_ATTR_RW(single_tap_enabled);
  * the enable counts until the sensor is off again. One touchscreen.
  */
 static bool dt2w_armed = true, dt2w_seen, dt2w_enabled, dt2w_suspended;
+/* the panel came on in this doze: an ambient clock (or a notification) was shown */
+static bool dt2w_clock;
 
 void ts_mmi_dt2w_suspend(struct ts_mmi_dev *touch_cdev)
 {
@@ -459,9 +461,28 @@ void ts_mmi_dt2w_resume(struct ts_mmi_dev *touch_cdev)
 		dev_info(DEV_MMI, "%s: no enable while off, double tap disarmed\n", __func__);
 	}
 	dt2w_suspended = false;
-	if (!dt2w_enabled)
+	if (dt2w_enabled)
+		dt2w_clock = true;
+	else
 		dt2w_seen = false;
 }
+
+bool ts_mmi_dt2w_clock_seen(void)
+{
+	return READ_ONCE(dt2w_clock);
+}
+
+bool ts_mmi_dt2w_is_suspended(void)
+{
+	return READ_ONCE(dt2w_suspended);
+}
+
+/* The double tap sensor is on: Android is dozing, dark or with an ambient clock */
+bool ts_mmi_double_tap_wanted(void)
+{
+	return READ_ONCE(dt2w_enabled);
+}
+EXPORT_SYMBOL_GPL(ts_mmi_double_tap_wanted);
 
 static ssize_t double_tap_enabled_show(struct device *dev,
 				       struct device_attribute *attr, char *buf)
@@ -480,6 +501,8 @@ static ssize_t double_tap_enabled_store(struct device *dev,
 
 	/* xpeng: the 0 on every wake does not disarm (see dt2w_armed) */
 	dt2w_enabled = enable;
+	if (!enable)
+		dt2w_clock = false;
 	if (enable) {
 		dt2w_seen = true;
 		dt2w_armed = true;

@@ -1180,6 +1180,21 @@ static bool nvt_second_tap(void)
 	waiting = true;
 	return false;
 }
+
+/*
+ * xpeng: a new touch while Android dozes with the panel on, i.e. on an ambient
+ * clock. RedMagic's clock window ignores touches, so wake up from here.
+ */
+static void nvt_doze_touch(void)
+{
+	struct gesture_event_data event = { .evcode = 5 };
+
+	if (!ts_mmi_double_tap_wanted() || !nvt_second_tap())
+		return;
+
+	if (ts->imports && ts->imports->report_gesture)
+		ts->imports->report_gesture(&event);
+}
 #endif
 
 /*******************************************************
@@ -2013,6 +2028,10 @@ static irqreturn_t nvt_ts_work_func(int irq, void *data)
 			}
 		}
 
+#ifdef CONFIG_BOARD_USES_DOUBLE_TAP_CTRL
+		if (cur_mask && !ts->last_finger_mask)
+			nvt_doze_touch();
+#endif
 		ts->last_finger_mask = cur_mask;
 		ts->last_report_ktime = cur_mask ? ktime_get() : 0;
 	}
