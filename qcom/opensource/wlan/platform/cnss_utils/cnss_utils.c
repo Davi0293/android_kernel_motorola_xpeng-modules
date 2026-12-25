@@ -624,6 +624,25 @@ static void cnss_utils_smem_mailbox_deinit(void)
 }
 #endif
 
+/*
+ * xpeng: the bootloader passes the phone's own address as wifimacaddr=. Without it the
+ * WLAN firmware uses the chip's default address, the same on every phone.
+ */
+static void cnss_utils_mac_from_bootargs(void)
+{
+	static const char key[] = "wifimacaddr=";
+	struct device_node *chosen = of_find_node_by_path("/chosen");
+	const char *args, *val;
+	u8 mac[ETH_ALEN];
+
+	if (!of_property_read_string(chosen, "bootargs", &args)) {
+		val = strstr(args, key);
+		if (val && mac_pton(val + sizeof(key) - 1, mac) && is_valid_ether_addr(mac))
+			cnss_utils_set_wlan_mac_address(mac, ETH_ALEN);
+	}
+	of_node_put(chosen);
+}
+
 static int __init cnss_utils_init(void)
 {
 	struct cnss_utils_priv *priv = NULL;
@@ -644,6 +663,7 @@ static int __init cnss_utils_init(void)
 	spin_lock_init(&priv->dfs_nol_info_lock);
 	cnss_utils_debugfs_create(priv);
 	cnss_utils_priv = priv;
+	cnss_utils_mac_from_bootargs();
 	cnss_utils_smem_mailbox_init();
 	return 0;
 }
