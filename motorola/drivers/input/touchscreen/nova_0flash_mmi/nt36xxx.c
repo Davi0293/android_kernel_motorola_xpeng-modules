@@ -1159,6 +1159,29 @@ static void nvt_flash_proc_deinit(void)
 /* function page definition */
 #define FUNCPAGE_GESTURE         1
 
+#ifdef CONFIG_BOARD_USES_DOUBLE_TAP_CTRL
+/*
+ * xpeng: in wakeup gesture mode the NT36675 firmware (21101302) sends its double
+ * click code for every single touch. Only the second one within this time counts.
+ */
+#define XPENG_DOUBLE_TAP_MS	500
+
+static bool nvt_second_tap(void)
+{
+	static unsigned long first_tap;
+	static bool waiting;
+
+	if (waiting && time_before(jiffies, first_tap + msecs_to_jiffies(XPENG_DOUBLE_TAP_MS))) {
+		waiting = false;
+		return true;
+	}
+
+	first_tap = jiffies;
+	waiting = true;
+	return false;
+}
+#endif
+
 /*******************************************************
 Description:
 	Novatek touchscreen wake up gesture key report function.
@@ -1200,6 +1223,8 @@ void nvt_ts_wakeup_gesture_report(uint8_t gesture_id, uint8_t *data)
 			break;
 #ifdef CONFIG_BOARD_USES_DOUBLE_TAP_CTRL
                 case GESTURE_DOUBLE_CLICK:
+			if (!nvt_second_tap())
+				return;
                         NVT_DBG("Gesture : Double Click.\n");
                         keycode = gesture_key_array[3];
                         break;
