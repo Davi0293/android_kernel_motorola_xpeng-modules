@@ -439,9 +439,11 @@ static DEVICE_ATTR_RW(single_tap_enabled);
  * it. Keep the gesture armed across wakes instead, so it is set when the next
  * display-off decides (and the panel keeps power, NVT_SET_TOUCH_STATE): armed
  * from probe and by every enable; disarmed only after a screen-off period without
- * an enable, i.e. the setting was turned off. One touchscreen.
+ * an enable, i.e. the setting was turned off. The sensor is enabled once per doze,
+ * but an ambient clock switches the panel on and off several times in between, so
+ * the enable counts until the sensor is off again. One touchscreen.
  */
-static bool dt2w_armed = true, dt2w_seen, dt2w_suspended;
+static bool dt2w_armed = true, dt2w_seen, dt2w_enabled, dt2w_suspended;
 
 void ts_mmi_dt2w_suspend(struct ts_mmi_dev *touch_cdev)
 {
@@ -457,7 +459,8 @@ void ts_mmi_dt2w_resume(struct ts_mmi_dev *touch_cdev)
 		dev_info(DEV_MMI, "%s: no enable while off, double tap disarmed\n", __func__);
 	}
 	dt2w_suspended = false;
-	dt2w_seen = false;
+	if (!dt2w_enabled)
+		dt2w_seen = false;
 }
 
 static ssize_t double_tap_enabled_show(struct device *dev,
@@ -476,6 +479,7 @@ static ssize_t double_tap_enabled_store(struct device *dev,
 	bool enable = buf[0] != '0';
 
 	/* xpeng: the 0 on every wake does not disarm (see dt2w_armed) */
+	dt2w_enabled = enable;
 	if (enable) {
 		dt2w_seen = true;
 		dt2w_armed = true;
