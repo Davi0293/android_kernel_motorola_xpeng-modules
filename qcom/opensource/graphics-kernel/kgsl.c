@@ -4769,7 +4769,8 @@ static unsigned long get_svm_unmapped_area(struct file *file,
 {
 	struct kgsl_device_private *dev_priv = file->private_data;
 	struct kgsl_process_private *private = dev_priv->process_priv;
-	unsigned long align = kgsl_get_align(&entry->memdesc);
+	unsigned long min_align = kgsl_get_align(&entry->memdesc);
+	unsigned long align = min_align;
 	unsigned long ret, iova;
 	u64 start = 0, end = 0;
 	struct vm_area_struct *vma;
@@ -4796,6 +4797,11 @@ static unsigned long get_svm_unmapped_area(struct file *file,
 		entry->memdesc.flags))
 		return -ERANGE;
 
+	/* Prefer 2 MB blocks in the page table, see kgsl_iommu_get_gpuaddr() */
+	if (len >= SZ_2M)
+		align = SZ_2M;
+
+retry:
 	/* Find the first gap in the iova map */
 	iova = kgsl_mmu_find_svm_region(private->pagetable, start, end,
 		len, align);
@@ -4822,6 +4828,11 @@ static unsigned long get_svm_unmapped_area(struct file *file,
 
 		iova = kgsl_mmu_find_svm_region(private->pagetable,
 			start, iova - 1, len, align);
+	}
+
+	if (align > min_align) {
+		align = min_align;
+		goto retry;
 	}
 
 	return -ENOMEM;
