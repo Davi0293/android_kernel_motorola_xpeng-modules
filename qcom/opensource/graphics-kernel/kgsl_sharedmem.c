@@ -1398,8 +1398,11 @@ static int _kgsl_alloc_pages(struct kgsl_memdesc *memdesc,
 		return count;
 	}
 
-	/* Start with 1MB alignment to get the biggest page we can */
-	align = ilog2(SZ_1M);
+	/*
+	 * Start with 2MB alignment to get the biggest page we can: that is one
+	 * block in the GPU's page table instead of 512 entries.
+	 */
+	align = ilog2(kgsl_memdesc_is_secured(memdesc) ? SZ_1M : SZ_2M);
 
 	page_size = kgsl_get_page_size(len, align);
 

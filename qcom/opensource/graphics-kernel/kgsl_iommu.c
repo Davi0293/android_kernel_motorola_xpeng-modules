@@ -2460,6 +2460,17 @@ static int kgsl_iommu_get_gpuaddr(struct kgsl_pagetable *pagetable,
 		end = pagetable->va_end;
 	}
 
+	/*
+	 * Where the memory is contiguous, a 2 MB aligned address lets the page
+	 * table use 2 MB blocks: the GPU then has 512 times fewer addresses to
+	 * look up. Any other address will do if there is no room for that.
+	 */
+	if (size >= SZ_2M && align < SZ_2M) {
+		ret = get_gpuaddr(pagetable, memdesc, start, end, size, SZ_2M);
+		if (ret != -ENOMEM)
+			return ret;
+	}
+
 	ret = get_gpuaddr(pagetable, memdesc, start, end, size, align);
 	/* if OOM, retry once after flushing lockless_workqueue */
 	if (ret == -ENOMEM) {
