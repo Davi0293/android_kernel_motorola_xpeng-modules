@@ -18,6 +18,7 @@
 #include <linux/slab.h>
 #include <linux/sysfs.h>
 #include <linux/mailbox/qmp.h>
+#include <linux/soc/qcom/qcom_aoss.h>
 #include <soc/qcom/cmd-db.h>
 
 #include "adreno.h"
@@ -2644,6 +2645,38 @@ static const struct gmu_dev_ops a6xx_gmudev = {
 	.send_nmi = a6xx_gmu_send_nmi,
 };
 
+static bool ddr_perfmode = true;
+module_param(ddr_perfmode, bool, 0600);
+MODULE_PARM_DESC(ddr_perfmode, "Ask for the low latency mode of the DDR at the highest bus level");
+
+static void a6xx_gmu_perfmode_worker(struct work_struct *work)
+{
+	struct a6xx_gmu_device *gmu = container_of(work,
+			struct a6xx_gmu_device, perfmode_work);
+
+	qmp_send(gmu->qmp, "{class: ddr, perfmode: %s}",
+		READ_ONCE(gmu->ddr_perfmode) ? "on" : "off");
+}
+
+/*
+ * QCOM_ICC_TAG_PERF_MODE needs a BCM with a perf_mode_mask, lahaina has none:
+ * there the AOP switches the DDR to its low latency mode (5.4: the
+ * qcom,devfreq-qoslat device kgsl-ddr-qos). The worker keeps the wait for the
+ * AOP out of the bus vote. Bus level 0 at power off takes the request back.
+ */
+static void a6xx_gmu_set_ddr_perfmode(struct a6xx_gmu_device *gmu, bool on)
+{
+	if (IS_ERR_OR_NULL(gmu->qmp))
+		return;
+
+	on = on && READ_ONCE(ddr_perfmode);
+	if (gmu->ddr_perfmode == on)
+		return;
+
+	WRITE_ONCE(gmu->ddr_perfmode, on);
+	schedule_work(&gmu->perfmode_work);
+}
+
 static int a6xx_gmu_bus_set(struct adreno_device *adreno_dev, int buslevel,
 	u32 ab)
 {
@@ -2652,6 +2685,8 @@ static int a6xx_gmu_bus_set(struct adreno_device *adreno_dev, int buslevel,
 	int ret = 0;
 
 	kgsl_icc_set_tag(pwr, buslevel);
+	a6xx_gmu_set_ddr_perfmode(to_a6xx_gmu(adreno_dev),
+		buslevel == pwr->pwrlevels[0].bus_max);
 
 	if (buslevel != pwr->cur_buslevel) {
 		ret = a6xx_gmu_dcvs_set(adreno_dev, INVALID_DCVS_IDX, buslevel);
@@ -2752,6 +2787,9 @@ static void a6xx_gmu_acd_probe(struct kgsl_device *device,
 		return;
 
 	cmd->num_levels = cmd_idx;
+
+	INIT_WORK(&gmu->perfmode_work, a6xx_gmu_perfmode_worker);
+	gmu->qmp = qmp_get(GMU_PDEV_DEV(device));
 
 	ret = a6xx_gmu_aop_mailbox_init(adreno_dev, gmu);
 	if (ret)
@@ -2859,6 +2897,11 @@ void a6xx_gmu_remove(struct kgsl_device *device)
 {
 	struct adreno_device *adreno_dev = ADRENO_DEVICE(device);
 	struct a6xx_gmu_device *gmu = to_a6xx_gmu(adreno_dev);
+
+	if (!IS_ERR_OR_NULL(gmu->qmp)) {
+		cancel_work_sync(&gmu->perfmode_work);
+		qmp_put(gmu->qmp);
+	}
 
 	if (!IS_ERR_OR_NULL(gmu->mailbox.channel))
 		mbox_free_channel(gmu->mailbox.channel);

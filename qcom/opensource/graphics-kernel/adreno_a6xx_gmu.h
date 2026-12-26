@@ -100,6 +100,12 @@ struct a6xx_gmu_device {
 	struct kobject stats_kobj;
 	/** @cur_freq: Tracks current frequency for GMU */
 	u32 cur_freq;
+	/** @qmp: Handle for messages to the AOP */
+	struct qmp *qmp;
+	/** @perfmode_work: Tells the AOP about a change of @ddr_perfmode */
+	struct work_struct perfmode_work;
+	/** @ddr_perfmode: Whether the GPU wants the low latency mode of the DDR */
+	bool ddr_perfmode;
 };
 
 /* Helper function to get to a6xx gmu device from adreno device */
