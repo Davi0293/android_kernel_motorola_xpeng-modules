@@ -88,14 +88,27 @@ static struct kgsl_iommu_pt *to_iommu_pt(struct kgsl_pagetable *pagetable)
 	return container_of(pagetable, struct kgsl_iommu_pt, base);
 }
 
+/*
+ * System cache for GPU memory mapped from now on: 0 = not used, 1 = no write
+ * allocate (what 5.4 does on A6xx), 2 = with write allocate.
+ */
+static unsigned int llcc_data = 1;
+module_param(llcc_data, uint, 0600);
+MODULE_PARM_DESC(llcc_data, "System cache for GPU buffers: 0 off, 1 no write allocate, 2 write allocate");
+
 static u32 get_llcc_flags(struct kgsl_mmu *mmu)
 {
-	if (!test_bit(KGSL_MMU_LLCC_ENABLE, &mmu->features))
+	unsigned int mode = READ_ONCE(llcc_data);
+
+	if (!test_bit(KGSL_MMU_LLCC_ENABLE, &mmu->features) || !mode)
 		return 0;
+
+	if (mode == 2)
+		return IOMMU_SYS_CACHE | IOMMU_SYS_CACHE_NSH;
 
 	/* Return no-write-allocate if mmu feature for no-write-allocate is set */
 	if (test_bit(KGSL_MMU_FORCE_LLCC_NWA, &mmu->features))
-		return IOMMU_SYS_CACHE_NWA;
+		return IOMMU_SYS_CACHE_NWA | IOMMU_SYS_CACHE_NSH;
 
 	/* Return 0 as default llcc allocation policy */
 	return 0;
@@ -106,7 +119,9 @@ static int _iommu_get_protection_flags(struct kgsl_mmu *mmu,
 {
 	int flags = IOMMU_READ | IOMMU_WRITE | IOMMU_NOEXEC;
 
-	flags |= get_llcc_flags(mmu);
+	/* I/O coherent memory keeps the plain write-back attribute, as in 5.4 */
+	if (!(memdesc->flags & KGSL_MEMFLAGS_IOCOHERENT))
+		flags |= get_llcc_flags(mmu);
 
 	if (memdesc->flags & KGSL_MEMFLAGS_GPUREADONLY)
 		flags &= ~IOMMU_WRITE;
