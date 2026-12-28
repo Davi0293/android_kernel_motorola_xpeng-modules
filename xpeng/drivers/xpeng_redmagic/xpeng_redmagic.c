@@ -40,10 +40,29 @@
 extern int qti_bc_register_bypass_ops(int (*set_bypass)(bool enable),
 				      int (*get_bypass)(void));
 extern void qti_bc_unregister_bypass_ops(void);
+extern int qti_bc_register_oem_chg_type_op(int (*get_oem_chg_type)(void));
+extern void qti_bc_unregister_oem_chg_type_op(void);
 
 /* Exported by mmi_charger.ko */
 extern int mmi_charger_set_bypass_charging(bool enable);
 extern int mmi_charger_get_bypass_charging(void);
+extern int mmi_charger_get_charge_rate(void);
+
+/*
+ * Map mmi_charger charge_rate (0=NONE, 1=NORMAL, 2=WEAK, 3=TURBO 12.5-25W,
+ * 4=TURBO_30W 25-40W, 5=HYPER >=40W) to ZteBatteryService oem_chg_type
+ * (0=Charging, 1=Fast charging, 7=Super Charging).
+ */
+static int rm_get_oem_charger_type(void)
+{
+	int rate = mmi_charger_get_charge_rate();
+
+	if (rate >= 4)
+		return 7;
+	if (rate == 3)
+		return 1;
+	return 0;
+}
 
 /* Exported by nova_0flash_mmi.ko */
 extern int nvt_mmi_set_polling_rate_hz(uint32_t hz);
@@ -753,9 +772,10 @@ static int __init xpeng_redmagic_init(void)
 {
 	int i, rc;
 
-	/* 1. Wire Charge Separation -> mmi_charger bypass charging */
+	/* 1. Wire Charge Separation & fast-charge rate -> mmi_charger */
 	qti_bc_register_bypass_ops(mmi_charger_set_bypass_charging,
 				   mmi_charger_get_bypass_charging);
+	qti_bc_register_oem_chg_type_op(rm_get_oem_charger_type);
 
 	/* 2. /proc/touchscreen/ */
 	tp_proc_dir = proc_mkdir("touchscreen", NULL);
@@ -883,6 +903,9 @@ static void __exit xpeng_redmagic_exit(void)
 	}
 	if (tp_proc_dir)
 		remove_proc_subtree("touchscreen", NULL);
+
+	qti_bc_unregister_oem_chg_type_op();
+	qti_bc_unregister_bypass_ops();
 }
 
 module_init(xpeng_redmagic_init);

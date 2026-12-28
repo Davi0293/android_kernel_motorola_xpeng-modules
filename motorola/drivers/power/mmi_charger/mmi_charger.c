@@ -1063,6 +1063,14 @@ int mmi_charger_get_bypass_charging(void)
 }
 EXPORT_SYMBOL_GPL(mmi_charger_get_bypass_charging);
 
+int mmi_charger_get_charge_rate(void)
+{
+	if (!this_chip)
+		return MMI_POWER_SUPPLY_CHARGE_RATE_NONE;
+	return READ_ONCE(this_chip->max_charger_rate);
+}
+EXPORT_SYMBOL_GPL(mmi_charger_get_charge_rate);
+
 /*
  * xpeng charge limit: from this charge on the charger powers the system and the battery is not charged, until it is
  * LIMIT_HYST_SOC % lower or the charger was unplugged. Unlike force_demo_mode this does not discharge the battery
@@ -2324,6 +2332,7 @@ static void mmi_update_battery_status(struct mmi_charger_chip *chip)
 	int charge_counter;
 	int state_of_health;
 	bool mmi_changed = false;
+	bool rate_changed = false;
 	int batt_temp;
 	int batt_health = POWER_SUPPLY_HEALTH_UNKNOWN;
 	int charger_rate = MMI_POWER_SUPPLY_CHARGE_RATE_NONE;
@@ -2454,7 +2463,8 @@ static void mmi_update_battery_status(struct mmi_charger_chip *chip)
 	}
 	if (chip->max_charger_rate != max_charger_rate) {
 		mmi_changed = true;
-		chip->max_charger_rate = max_charger_rate;
+		rate_changed = true;
+		WRITE_ONCE(chip->max_charger_rate, max_charger_rate);
 		mmi_notify_charger_event(chip, NOTIFY_EVENT_TYPE_CHG_RATE);
 		mmi_err(chip, "%s charger is detected\n",
 			charge_rate[chip->max_charger_rate]);
@@ -2530,6 +2540,15 @@ static void mmi_update_battery_status(struct mmi_charger_chip *chip)
 	}
 
 	mutex_unlock(&chip->battery_lock);
+
+	if (rate_changed) {
+		struct power_supply *batt_psy = power_supply_get_by_name("battery");
+
+		if (batt_psy) {
+			power_supply_changed(batt_psy);
+			power_supply_put(batt_psy);
+		}
+	}
 }
 
 static void mmi_charger_heartbeat_work(struct work_struct *work)

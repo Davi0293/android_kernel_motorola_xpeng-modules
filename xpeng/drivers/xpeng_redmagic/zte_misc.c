@@ -13,6 +13,7 @@
 
 extern int mmi_charger_set_bypass_charging(bool enable);
 extern int mmi_charger_set_charge_limit(int percent);
+extern int mmi_charger_get_charge_rate(void);
 
 static int policy_enable = 1;
 static int super_charge_mode;
@@ -70,12 +71,25 @@ static const struct kernel_param_ops zte_charge_limit_ops = {
 	.get = param_get_int,
 };
 
+static int zte_charge_type_oem_get(char *buffer, const struct kernel_param *kp)
+{
+	int rate = mmi_charger_get_charge_rate();
+	int type = (rate >= 4) ? 7 : (rate == 3 ? 1 : 0);
+
+	return sysfs_emit(buffer, "%d\n", type);
+}
+
+static const struct kernel_param_ops zte_charge_type_oem_ops = {
+	.set = param_set_int,
+	.get = zte_charge_type_oem_get,
+};
+
 module_param_cb(charge_limit, &zte_charge_limit_ops, &charge_limit, 0664);
 module_param_cb(policy_enable, &zte_policy_ops, &policy_enable, 0664);
 module_param(super_charge_mode, int, 0664);
 module_param(screen_on, int, 0664);
 module_param(cc_connect, int, 0664);
-module_param(charge_type_oem, int, 0664);
+module_param_cb(charge_type_oem, &zte_charge_type_oem_ops, &charge_type_oem, 0664);
 module_param(demo_charging_policy, int, 0664);
 module_param(expired_charging_policy, int, 0664);
 module_param(enable_to_shutdown, int, 0664);
