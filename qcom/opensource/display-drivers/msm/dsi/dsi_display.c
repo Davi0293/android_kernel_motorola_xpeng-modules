@@ -5982,12 +5982,13 @@ static void dsi_display_firmware_display(const struct firmware *fw,
  * cabc only store the value (no panel command). init.xpeng.rc chowns them to system.
  */
 enum { XPENG_FEAT_HBM, XPENG_FEAT_ACL, XPENG_FEAT_CABC, XPENG_FEAT_DC, XPENG_FEAT_MAX };
-static int xpeng_panel_feat[XPENG_FEAT_MAX];
+static int xpeng_panel_feat[XPENG_FEAT_MAX] = { [XPENG_FEAT_CABC] = 1 };
 
 /*
  * CABC: the NT36672E dims the backlight as far as the picture allows (DCS 0x55) and the
  * AW99703 follows its PWM. 0 = level for user interfaces, set by the panel's start commands;
- * 1 = level for moving pictures, dims further; 2 = off.
+ * 1 = level for moving pictures, dims further (default); 2 = off. After a boot the panel is on
+ * already: level 0 until the screen goes on the next time.
  */
 static void xpeng_cabc_send(struct dsi_display *display)
 {
