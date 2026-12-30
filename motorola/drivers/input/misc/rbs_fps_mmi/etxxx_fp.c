@@ -201,6 +201,21 @@ irqreturn_t fp_eint_func_ll(int irq, void *dev_id)
 	return IRQ_RETVAL(IRQ_HANDLED);
 }
 
+/* Every enable_irq_wake() needs its disable_irq_wake(): one per INT_TRIGGER_INIT / INT_TRIGGER_CLOSE pair, not one per call. */
+static void egisfp_irq_wake(struct egisfp_dev_t *egis_dev, bool on)
+{
+	unsigned long irqflags;
+	bool change;
+
+	spin_lock_irqsave(&egis_dev->irq_lock, irqflags);
+	change = egis_dev->irq_wake_enabled != on;
+	egis_dev->irq_wake_enabled = on;
+	spin_unlock_irqrestore(&egis_dev->irq_lock, irqflags);
+
+	if (change)
+		irq_set_irq_wake(egis_dev->gpio_irq, on);
+}
+
 /*
  *	FUNCTION NAME.
  *		egisfp_interrupt_init
@@ -224,6 +239,7 @@ int egisfp_interrupt_init(struct egisfp_dev_t *egis_dev, int int_mode, int detec
 
 	int err = 0;
 	unsigned long irqflags;
+	bool do_enable;
 
 	INFO_PRINT(" %s :  mode = %d period = %d threshold = %d \n", __func__, int_mode, detect_period, detect_threshold);
 	INFO_PRINT(" %s :  request_irq_done = %d gpio_irq = %d  pin = %d \n", __func__, egis_dev->request_irq_done, egis_dev->gpio_irq, egis_dev->irqPin);
@@ -288,14 +304,16 @@ int egisfp_interrupt_init(struct egisfp_dev_t *egis_dev, int int_mode, int detec
 	}
 	INFO_PRINT(" %s : current flag : %d disable: %d enable: %d \n", __func__, egis_dev->fps_ints.drdy_irq_flag, DRDY_IRQ_DISABLE, DRDY_IRQ_ENABLE);
 	spin_lock_irqsave(&egis_dev->irq_lock, irqflags);
-	if (egis_dev->fps_ints.drdy_irq_flag == DRDY_IRQ_DISABLE)
+	do_enable = egis_dev->fps_ints.drdy_irq_flag == DRDY_IRQ_DISABLE;
+	egis_dev->fps_ints.drdy_irq_flag = DRDY_IRQ_ENABLE;
+	spin_unlock_irqrestore(&egis_dev->irq_lock, irqflags);
+
+	if (do_enable)
 	{
-		egis_dev->fps_ints.drdy_irq_flag = DRDY_IRQ_ENABLE;
 		INFO_PRINT(" %s : enable irq with mode = %d \n", __func__, int_mode);
-		enable_irq_wake(egis_dev->gpio_irq);
+		egisfp_irq_wake(egis_dev, true);
 		enable_irq(egis_dev->gpio_irq);
 	}
-	spin_unlock_irqrestore(&egis_dev->irq_lock, irqflags);
 
 	return err;
 }
@@ -314,6 +332,7 @@ int egisfp_interrupt_init(struct egisfp_dev_t *egis_dev, int int_mode, int detec
 int egisfp_interrupt_free(struct egisfp_dev_t *egis_dev)
 {
 	unsigned long irqflags;
+	bool do_del_timer = false;
 	DEBUG_PRINT(" %s \n", __func__);
 	spin_lock_irqsave(&egis_dev->irq_lock, irqflags);
 	egis_dev->fps_ints.finger_on = 0;
@@ -321,10 +340,15 @@ int egisfp_interrupt_free(struct egisfp_dev_t *egis_dev)
 	{
 		DEBUG_PRINT(" %s : irq disable \n", __func__);
 		disable_irq_nosync(egis_dev->gpio_irq);
-		del_timer_sync(&egis_dev->fps_ints.timer);
 		egis_dev->fps_ints.drdy_irq_flag = DRDY_IRQ_DISABLE;
+		do_del_timer = true;
 	}
 	spin_unlock_irqrestore(&egis_dev->irq_lock, irqflags);
+
+	/* the level handler may have turned the interrupt off already: the wake state is counted on its own */
+	egisfp_irq_wake(egis_dev, false);
+	if (do_del_timer)
+		del_timer_sync(&egis_dev->fps_ints.timer);
 	return 0;
 }
 
@@ -774,6 +798,7 @@ int egisfp_platformfree(struct egisfp_dev_t *egis_dev)
 				disable_irq_nosync(egis_dev->gpio_irq);
 				egis_dev->fps_ints.drdy_irq_flag = DRDY_IRQ_DISABLE;
 			}
+			egisfp_irq_wake(egis_dev, false);
 			free_irq(egis_dev->gpio_irq, egis_dev);
 			egis_dev->request_irq_done = 0;
 		}
@@ -1206,6 +1231,7 @@ int egisfp_remove(struct platform_device *pdev)
 	INFO_PRINT(" %s : driver remove \n", __func__);
 	if (egis_dev->request_irq_done)
 	{
+		egisfp_irq_wake(egis_dev, false);
 		free_irq(egis_dev->gpio_irq, egis_dev);
 	}
 	if (egis_dev->call_back_registered)
