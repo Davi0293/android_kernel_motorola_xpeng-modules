@@ -189,6 +189,7 @@ struct egisfp_dev_t
 	int gpio_irq;
 	spinlock_t irq_lock;
 	int request_irq_done;
+	bool irq_wake_enabled;
 	struct wakeup_source wakeup_source_fp;
 	int ctrl_power;
 	int pwr_by_gpio;
