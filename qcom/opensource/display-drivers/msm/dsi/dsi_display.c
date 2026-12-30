@@ -8,6 +8,7 @@
 #include <linux/of.h>
 #include <linux/of_gpio.h>
 #include <linux/err.h>
+#include <video/mipi_display.h>
 #include <linux/version.h>
 #include <linux/ktime.h>
 
@@ -5977,11 +5978,41 @@ static void dsi_display_firmware_display(const struct firmware *fw,
  * xpeng 6.6: LineageOS LiveDisplay (vendor.lineage.livedisplay-service.sysfs) aborts unless
  * it can open soc:qcom,dsi-display-primary/{hbm,acl,cabc,dc}; system_server then waits for
  * its declared AIDL service forever (no boot_completed). On 5.10 these came from Moto's
- * sde_motUtil.c panel-feature framework, not ported to 6.6 yet: until then the nodes only
- * store the value (no panel command). init.xpeng.rc chowns them to system.
+ * sde_motUtil.c panel-feature framework, not ported to 6.6 yet: until then all nodes but
+ * cabc only store the value (no panel command). init.xpeng.rc chowns them to system.
  */
 enum { XPENG_FEAT_HBM, XPENG_FEAT_ACL, XPENG_FEAT_CABC, XPENG_FEAT_DC, XPENG_FEAT_MAX };
 static int xpeng_panel_feat[XPENG_FEAT_MAX];
+
+/*
+ * CABC: the NT36672E dims the backlight as far as the picture allows (DCS 0x55) and the
+ * AW99703 follows its PWM. 0 = level for user interfaces, set by the panel's start commands;
+ * 1 = level for moving pictures, dims further; 2 = off.
+ */
+static void xpeng_cabc_send(struct dsi_display *display)
+{
+	static const u8 level[] = { 0x01, 0x03, 0x00 };
+	struct dsi_panel *panel = display ? display->panel : NULL;
+	int val = READ_ONCE(xpeng_panel_feat[XPENG_FEAT_CABC]);
+	struct mipi_dsi_device *dsi;
+	unsigned long flags;
+	ssize_t rc;
+
+	if (!panel || val < 0 || val >= ARRAY_SIZE(level) || is_skip_op_required(display))
+		return;
+
+	mutex_lock(&panel->panel_lock);
+	if (dsi_panel_initialized(panel)) {
+		dsi = &panel->mipi_device;
+		flags = dsi->mode_flags;
+		dsi->mode_flags |= MIPI_DSI_MODE_LPM;
+		rc = mipi_dsi_dcs_write(dsi, MIPI_DCS_WRITE_POWER_SAVE, &level[val], 1);
+		dsi->mode_flags = flags;
+		if (rc < 0)
+			DSI_ERR("xpeng: CABC level %d failed, rc=%zd\n", val, rc);
+	}
+	mutex_unlock(&panel->panel_lock);
+}
 
 static ssize_t xpeng_feat_show(int i, char *buf)
 {
@@ -5999,6 +6030,24 @@ static ssize_t xpeng_feat_store(int i, const char *buf, size_t count)
 	return count;
 }
 
+static ssize_t cabc_show(struct device *dev, struct device_attribute *attr, char *buf)
+{
+	return xpeng_feat_show(XPENG_FEAT_CABC, buf);
+}
+
+static ssize_t cabc_store(struct device *dev, struct device_attribute *attr,
+		const char *buf, size_t count)
+{
+	int val;
+
+	if (kstrtoint(buf, 0, &val) || val < 0 || val > 2)
+		return -EINVAL;
+	WRITE_ONCE(xpeng_panel_feat[XPENG_FEAT_CABC], val);
+	xpeng_cabc_send(dev_get_drvdata(dev));
+	return count;
+}
+static DEVICE_ATTR_RW(cabc);
+
 #define XPENG_FEAT_ATTR(name, idx) \
 static ssize_t name##_show(struct device *dev, struct device_attribute *attr, char *buf) \
 { return xpeng_feat_show(idx, buf); } \
@@ -6009,7 +6058,6 @@ static DEVICE_ATTR_RW(name)
 
 XPENG_FEAT_ATTR(hbm, XPENG_FEAT_HBM);
 XPENG_FEAT_ATTR(acl, XPENG_FEAT_ACL);
-XPENG_FEAT_ATTR(cabc, XPENG_FEAT_CABC);
 XPENG_FEAT_ATTR(dc, XPENG_FEAT_DC);
 
 static struct attribute *xpeng_panel_feat_attrs[] = {
@@ -8757,6 +8805,9 @@ int dsi_display_enable(struct dsi_display *display)
 			       display->name, rc);
 			goto error;
 		}
+		/* the start commands set level 0 */
+		if (READ_ONCE(xpeng_panel_feat[XPENG_FEAT_CABC]))
+			xpeng_cabc_send(display);
 	}
 	dsi_display_panel_id_notification(display);
 	/* Block sending pps command if modeset is due to fps difference */
